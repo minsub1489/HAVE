@@ -1,0 +1,247 @@
+package have.approval;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import have.approval.ApprovalCaseResponse.ApprovalView;
+import have.approval.ApprovalCaseResponse.Condition;
+import have.approval.ApprovalCaseResponse.RevocationView;
+import have.approval.ApprovalCaseResponse.UserRef;
+import have.auth.AuthAction;
+import have.auth.IAuthorization;
+import have.auth.User;
+import have.certificate.Certificate;
+import have.certificate.CertificatePayload;
+import have.common.ApiException;
+import have.common.code.ApprovalEffect;
+import have.common.code.DecisionState;
+import have.common.code.MemberRole;
+import have.common.code.ReviewDecision;
+import have.common.code.SigningState;
+import have.common.code.WorkStatus;
+import have.persistence.approval.ApprovalRepository;
+import have.persistence.approval.CertificateRepository;
+import have.review.ConfirmedResult;
+import have.review.IReviewResult;
+import have.work.IWorkVersion;
+import have.work.ReviewTarget;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class ApprovalService implements IApprovalStatus {
+
+    private final ApprovalRepository approvals;
+    private final CertificateRepository certificates;
+    private final IWorkVersion work;
+    private final IReviewResult reviews;
+    private final IAuthorization authorization;
+
+    public ApprovalService(ApprovalRepository approvals, CertificateRepository certificates,
+            IWorkVersion work, IReviewResult reviews, IAuthorization authorization) {
+        this.approvals = approvals;
+        this.certificates = certificates;
+        this.work = work;
+        this.reviews = reviews;
+        this.authorization = authorization;
+    }
+
+    @Transactional(isolation = Isolation.SERIALIZABLE)
+    public ApprovalCaseResponse getApprovalCase(long versionId) {
+        User user = authorization.getCurrentUser();
+        ReviewTarget target = work.getReviewTarget(versionId);
+        requireAuthorization(user, target, AuthAction.VIEW);
+
+        ApprovalCase approvalCase = approvals.getByVersion(versionId);
+        ConfirmedResult review = reviews.getConfirmedResult(versionId);
+        if (approvalCase == null) {
+            if (target.getStatus() != WorkStatus.APPROVAL_PENDING || !isPassingReview(target, review)) {
+                throw ApiException.notFound("승인 건을 찾을 수 없어요.");
+            }
+            approvalCase = approvals.save(new ApprovalCase(null, review.getReviewId(), versionId,
+                    DecisionState.PENDING, null, null, null));
+        }
+        return getResponse(approvalCase, target, review, user);
+    }
+
+    @Transactional(isolation = Isolation.SERIALIZABLE)
+    public ApprovalCaseResponse approve(long caseId, String key, int expectedRevision) {
+        User actor = authorization.getCurrentUser();
+        ApprovalCase approvalCase = requireCase(caseId);
+        ReviewTarget target = work.getReviewTarget(approvalCase.getVersionId());
+        ConfirmedResult review = reviews.getConfirmedResult(target.getVersionId());
+        requireAuthorization(actor, target, AuthAction.APPROVE);
+        if (!isDesignatedApprover(target, review, actor)) {
+            throw ApiException.forbidden("지정 최종 승인자만 승인할 수 있어요. 작성자와 검토자는 승인할 수 없어요.");
+        }
+
+        if (approvalCase.getState() == DecisionState.APPROVED && key.equals(approvalCase.getDecisionKey())) {
+            return getResponse(approvalCase, target, review, actor);
+        }
+        if (approvalCase.getState() != DecisionState.PENDING || approvals.getByDecisionKey(key) != null) {
+            throw ApiException.conflict("이미 최종 결정이 있거나 사용한 승인 요청 키예요.");
+        }
+        if (target.getRevision() != expectedRevision) {
+            throw ApiException.conflict("다른 창에서 이 버전이 바뀌었어요. 다시 열어 주세요.");
+        }
+        requireConditions(getConditions(approvalCase, target, review, actor));
+
+        User reviewer = authorization.getMembers(target.getWorkId(), MemberRole.REVIEWER).stream()
+                .filter(member -> member.getUserId() == review.getReviewerId())
+                .findFirst().orElseThrow(() -> ApiException.conflict("검토 결과의 검토자를 확인할 수 없어요."));
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        Approval approval = approvals.saveApproval(new Approval(null, caseId, actor.getUserId(), now));
+        Certificate certificate = certificates.save(new Certificate(null, approval.getApprovalId(),
+                "{}", SigningState.PENDING, null, null, null));
+        CertificatePayload payload = new CertificatePayload(certificate.getCertificateId(), target.getWorkId(),
+                target.getTitle(), target.getVersionId(), target.getVersionNo(), target.getFileName(), target.getFileHash(),
+                UserRef.from(actor), now, UserRef.from(reviewer), review.getReviewDigest());
+        certificates.save(new Certificate(certificate.getCertificateId(), approval.getApprovalId(),
+                payload.getCanonical(), SigningState.PENDING, null, null, null));
+        ApprovalCase decided = approvals.save(new ApprovalCase(caseId, approvalCase.getReviewId(),
+                approvalCase.getVersionId(), DecisionState.APPROVED, null, now, key));
+
+        // A의 상태 변경이 같은 트랜잭션에서 D의 이력·알림 및 C의 발급 요청 옵서버를 부른다.
+        work.setWorkStatus(target.getWorkId(), WorkStatus.APPROVED);
+        return getResponse(decided, work.getReviewTarget(target.getVersionId()), review, actor);
+    }
+
+    @Override
+    public ApprovalResult getApprovalResult(long approvalId) {
+        Approval approval = requireApproval(approvalId);
+        ApprovalCase approvalCase = requireCase(approval.getCaseId());
+        ReviewTarget target = work.getReviewTarget(approvalCase.getVersionId());
+        ConfirmedResult review = reviews.getConfirmedResult(target.getVersionId());
+        if (review == null || review.getReviewId() != approvalCase.getReviewId()
+                || review.getVersionId() != target.getVersionId()) {
+            throw new IllegalStateException("승인의 근거가 된 검토 결과가 없습니다.");
+        }
+        return new ApprovalResult(approvalId, approvalCase.getCaseId(), target.getWorkId(), target.getVersionId(),
+                target.getVersionNo(), approval.getApproverId(), approval.getApprovedAt(), target.getFileHash(),
+                review.getReviewDigest());
+    }
+
+    @Override
+    public ApprovalValidity getCurrentValidity(long approvalId) {
+        Approval approval = approvals.getApproval(approvalId);
+        if (approval == null) {
+            return new ApprovalValidity(ApprovalEffect.NONE, 0, 0);
+        }
+        ReviewTarget target = getApprovedTarget(approvalId);
+        ApprovalEffect effect = getRevocation(approvalId) == null ? ApprovalEffect.VALID : ApprovalEffect.REVOKED;
+        return new ApprovalValidity(effect, target.getVersionNo(), target.getLatestVersionNo());
+    }
+
+    public ReviewTarget getApprovedTarget(long approvalId) {
+        ApprovalCase approvalCase = requireCase(requireApproval(approvalId).getCaseId());
+        return work.getReviewTarget(approvalCase.getVersionId());
+    }
+
+    public Revocation getRevocation(long approvalId) {
+        return approvals.getRevocation(approvalId);
+    }
+
+    @Override
+    public List<Long> getPendingIssues() {
+        return approvals.getPendingIssues().stream()
+                .map(OutboxEvent::getCertificateId)
+                .map(certificates::getById)
+                .map(Certificate::getApprovalId)
+                .sorted()
+                .toList();
+    }
+
+    private ApprovalCase requireCase(long caseId) {
+        ApprovalCase approvalCase = approvals.getById(caseId);
+        if (approvalCase == null) {
+            throw ApiException.notFound("승인 건을 찾을 수 없어요.");
+        }
+        return approvalCase;
+    }
+
+    private Approval requireApproval(long approvalId) {
+        Approval approval = approvals.getApproval(approvalId);
+        if (approval == null) {
+            throw ApiException.notFound("승인 기록을 찾을 수 없어요.");
+        }
+        return approval;
+    }
+
+    private ApprovalCaseResponse getResponse(ApprovalCase approvalCase, ReviewTarget target,
+            ConfirmedResult review, User user) {
+        boolean pending = approvalCase.getState() == DecisionState.PENDING;
+        List<Condition> conditions = pending ? getConditions(approvalCase, target, review, user) : List.of();
+        ApprovalView approvalView = null;
+        Long certificateId = null;
+        if (approvalCase.getState() == DecisionState.APPROVED) {
+            Approval approval = approvals.getApprovalByCase(approvalCase.getCaseId());
+            Certificate certificate = certificates.getByApproval(approval.getApprovalId());
+            CertificatePayload payload = CertificatePayload.parse(certificate.getImmutablePayload());
+            Revocation revocation = getRevocation(approval.getApprovalId());
+            certificateId = certificate.getCertificateId();
+            RevocationView revocationView = revocation == null ? null : new RevocationView(
+                    revocation.getRevocationId(), payload.approver(), revocation.getReason(), revocation.getRevokedAt());
+            approvalView = new ApprovalView(approval.getApprovalId(), payload.approver(), approval.getApprovedAt(),
+                    revocation == null ? ApprovalEffect.VALID : ApprovalEffect.REVOKED, revocationView);
+        }
+        return new ApprovalCaseResponse(approvalCase.getCaseId(), target.getWorkId(), target.getVersionId(),
+                target.getVersionNo(), approvalCase.getReviewId(), approvalCase.getState(),
+                approvalCase.getRejectionReason(), approvalCase.getDecidedAt(), target.getRevision(),
+                conditions, approvalView, certificateId);
+    }
+
+    private List<Condition> getConditions(ApprovalCase approvalCase, ReviewTarget target,
+            ConfirmedResult review, User user) {
+        // TODO(통합): ConfirmedResult에 점수·통과 기준·체크리스트 수치가 없어 판정 요약을 표시한다.
+        boolean passed = isPassingReview(target, review);
+        boolean sameVersion = target.getVersionId() == approvalCase.getVersionId()
+                && target.getLatestVersionNo() == target.getVersionNo()
+                && target.getStatus() == WorkStatus.APPROVAL_PENDING
+                && review != null && review.getVersionId() == target.getVersionId()
+                && review.getReviewId() == approvalCase.getReviewId();
+        return List.of(
+                new Condition("actor", isDesignatedApprover(target, review, user),
+                        "지정 최종 승인자이고 작성자·검토자가 아님"),
+                new Condition("review", passed, "검토 통과 · 치명 오류 없음 · 체크리스트 완료"),
+                new Condition("revision", sameVersion, "검토한 버전과 승인 대상 버전이 같음 (최신 버전 · 잠금 번호 일치)"),
+                new Condition("file", target.getFileHash() != null
+                        && target.getFileHash().equals(target.getCurrentFileHash()), "파일 해시가 등록 당시 값과 일치"),
+                new Condition("single", approvalCase.getState() == DecisionState.PENDING
+                        && approvals.getApprovalByCase(approvalCase.getCaseId()) == null, "이 버전에 기존 최종 결정이 없음"));
+    }
+
+    private boolean isPassingReview(ReviewTarget target, ConfirmedResult review) {
+        return review != null && review.getVersionId() == target.getVersionId()
+                && review.getDecision() == ReviewDecision.PASS && reviews.isPassed(target.getVersionId());
+    }
+
+    private boolean isDesignatedApprover(ReviewTarget target, ConfirmedResult review, User user) {
+        long userId = user.getUserId();
+        return userId != target.getAuthorId() && (review == null || userId != review.getReviewerId())
+                && authorization.getMembers(target.getWorkId(), MemberRole.APPROVER).stream()
+                        .anyMatch(member -> member.getUserId() == userId);
+    }
+
+    private void requireAuthorization(User user, ReviewTarget target, AuthAction action) {
+        if (!authorization.isAuthorized(user.getUserId(), target.getWorkId(), action)) {
+            throw ApiException.forbidden("이 작업에서 이 행동을 할 권한이 없어요.");
+        }
+    }
+
+    private static void requireConditions(List<Condition> conditions) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        for (Condition condition : conditions) {
+            if (!condition.ok()) {
+                fields.put(condition.key(), condition.label());
+            }
+        }
+        if (!fields.isEmpty()) {
+            throw ApiException.badRequest("승인 조건을 충족하지 않아요: " + String.join(", ", fields.values()), fields);
+        }
+    }
+}
