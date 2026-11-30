@@ -196,6 +196,7 @@ function showCShareLinks(cert) {
     + (link.state === 'ACTIVE' ? '<button class="btn text" data-action="c-disable-link" data-id="' + link.linkId + '">중지</button>' : '')
     + '</li>').join('');
   return '<section class="panel panel-body stack space-top"><h2>공유 링크</h2><p class="small muted">주소는 만든 직후에만 표시돼요.</p>'
+    + '<p class="small muted">사용 중인 링크가 하나 이상 있으면 외부 검증자가 증명서 번호로도 검증 결과를 확인할 수 있어요.</p>'
     + '<form class="row wrap" id="c-link-form"><label class="field"><span>만료</span><select name="days">'
     + '<option value="7">7일 뒤</option><option value="30" selected>30일 뒤</option><option value="0">만료 없음</option>'
     + '</select></label><button class="btn primary">공유 링크 만들기</button></form>'

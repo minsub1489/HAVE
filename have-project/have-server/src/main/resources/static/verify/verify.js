@@ -33,11 +33,11 @@
     return Array.from(hash, value => value.toString(16).padStart(2, '0')).join('');
   }
 
-  async function verify(token, fileHash, signal, fetch = root.fetch) {
+  async function verify(identifier, fileHash, signal, fetch = root.fetch) {
     const response = await fetch('/api/public/verifications', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ token, fileHash }),
+      body: JSON.stringify({ ...identifier, fileHash }),
       cache: 'no-store',
       credentials: 'omit',
       redirect: 'error',
@@ -77,11 +77,18 @@
     const comparison = get('comparison');
     const fileInput = get('compare-file');
     const retry = get('retry');
-    let token = null, fileHash = null, fileName = '', request;
+    const serialInput = get('serial-input');
+    let identifier = null, fileHash = null, fileName = '', request;
 
     function showVerdict(id, [label, tone]) {
       setText(id, label);
       get(id).dataset.tone = tone;
+    }
+
+    function showDetail(id, value) {
+      setText(id, value);
+      const detail = get(id);
+      detail.previousElementSibling.hidden = detail.hidden = !value;
     }
 
     function showRecord(result) {
@@ -89,12 +96,14 @@
       setText('record-title', result?.title || '검증 결과');
       setText('version', version);
       get('version').hidden = !version;
-      setText('approved-file', [version, result?.fileName].filter(Boolean).join(' · '));
-      setText('approver', result?.approver);
-      setText('approved-at', getTime(result?.approvedAt));
+      showDetail('approved-file', result?.fileName ? [version, result.fileName].join(' · ') : '');
+      showDetail('approver', result?.approver);
+      showDetail('approved-at', getTime(result?.approvedAt));
       setText('serial', result?.serial);
       setText('verified-at', getTime(result?.verifiedAt));
       setText('approved-hash', result?.fileHash);
+      get('hash-details').hidden = !result?.fileHash;
+      get('hash-details').open = false;
       get('record').hidden = !result;
       const revocation = result?.effect === 'REVOKED'
         ? [getTime(result.revokedAt), result.revocationReason].filter(Boolean).join(' · ') : '';
@@ -134,7 +143,7 @@
         }
 
         setText('status', '승인 기록을 확인하는 중이에요.');
-        const result = await verify(token, fileHash, signal);
+        const result = await verify(identifier, fileHash, signal);
         if (signal.aborted) return;
         if (!result) {
           showRecord(null);
@@ -144,6 +153,7 @@
           return;
         }
         showRecord(result);
+        resultPanel.hidden = false;
         const verdicts = getVerdicts(result);
         for (const [id, verdict] of Object.entries(verdicts)) showVerdict(id, verdict);
         comparison.hidden = false;
@@ -153,6 +163,7 @@
         if (signal.aborted) return;
         showRecord(null);
         showAll(UNAVAILABLE);
+        resultPanel.hidden = false;
         setText('status', '서버에서 승인 기록을 확인할 수 없어요. 잠시 뒤 다시 시도해 주세요.');
         setText('file-feedback', fileName ? `확인 불가 · ${fileName}` : FILE_HINT);
         retry.hidden = false;
@@ -164,23 +175,42 @@
       }
     }
 
-    function openLink() {
+    function openLookup(nextIdentifier, emptyMessage = '') {
       request?.abort();
-      token = getToken(root.location.hash);
+      identifier = nextIdentifier;
       fileHash = null;
       fileName = '';
       fileInput.value = '';
       comparison.hidden = true;
       retry.hidden = true;
       showRecord(null);
-      resultPanel.hidden = !token;
-      if (!token) {
-        setText('status', NOT_FOUND);
+      resultPanel.hidden = !identifier;
+      if (!identifier) {
+        resultPanel.setAttribute('aria-busy', 'false');
+        setText('status', emptyMessage);
         return;
       }
       showAll(CHECKING);
       refresh();
     }
+
+    function openLink() {
+      const token = getToken(root.location.hash);
+      openLookup(token ? { token } : null, root.location.hash ? NOT_FOUND : '');
+    }
+
+    serialInput.addEventListener('input', () => serialInput.setCustomValidity(''));
+    get('serial-form').addEventListener('submit', event => {
+      event.preventDefault();
+      const serial = serialInput.value.trim().toUpperCase();
+      if (!/^HAVE-[0-9]{2}(0[1-9]|1[0-2])-[0-9A-F]{6}$/.test(serial)) {
+        serialInput.setCustomValidity('증명서 번호를 HAVE-2612-9F3A1C 형식으로 입력해 주세요.');
+        serialInput.reportValidity();
+        return;
+      }
+      serialInput.value = serial;
+      openLookup({ serial });
+    });
 
     fileInput.addEventListener('change', () => {
       const file = fileInput.files[0];

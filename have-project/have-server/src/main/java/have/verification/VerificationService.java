@@ -37,10 +37,21 @@ public class VerificationService {
         this.audit = audit;
     }
 
+    /** UC08: 공유 토큰으로 승인 기록과 파일 검증 결과를 조회한다. */
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     public VerificationResult verify(String token, String fileHash) {
         Instant now = Instant.now();
-        Certificate certificate = certificates.getCertificateByToken(token, now);
+        return getResult(certificates.getCertificateByToken(token, now), fileHash, now, true);
+    }
+
+    /** UC08: 증명서 번호로 공개 검증 판정을 조회한다. */
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    public VerificationResult verifyBySerial(String serial, String fileHash) {
+        Instant now = Instant.now();
+        return getResult(certificates.getCertificateBySerial(serial, now), fileHash, now, false);
+    }
+
+    private VerificationResult getResult(Certificate certificate, String fileHash, Instant now, boolean includeDetails) {
         if (fileHash != null && !fileHash.matches("[0-9a-fA-F]{64}")) {
             throw ApiException.badRequest("파일 해시는 SHA-256 형식(16진수 64자)으로 보내 주세요.");
         }
@@ -54,15 +65,17 @@ public class VerificationService {
         CertificatePayload payload = signed ? CertificatePayload.parse(certificate.getImmutablePayload()) : null;
         String approvedHash = payload == null ? target.getFileHash() : payload.fileHash();
         FileVerdict file = getFileVerdict(fileHash, approvedHash);
+        CertificatePayload details = includeDetails ? payload : null;
 
         audit.record(target.getWorkId(), null, AuditAction.VERIFY, AuditPayload.of(target.getVersionNo()));
-        return new VerificationResult(payload == null ? null : payload.title(), validity.getVersionNo(),
-                payload == null ? null : payload.fileName(), approvedHash, CertificatePayload.getSerial(certificate),
-                payload == null ? null : payload.approver().name(), payload == null ? null : payload.approvedAt(),
+        return new VerificationResult(details == null ? null : details.title(), validity.getVersionNo(),
+                details == null ? null : details.fileName(), includeDetails ? approvedHash : null,
+                CertificatePayload.getSerial(certificate),
+                details == null ? null : details.approver().name(), details == null ? null : details.approvedAt(),
                 certificate.getIssuedAt(), signed ? SignatureVerdict.PASS : SignatureVerdict.FAIL,
                 validity.getEffect(), validity.getLatestVersionNo(), validity.isLatest(),
                 revocation == null ? null : revocation.getRevokedAt(),
-                revocation == null ? null : revocation.getReason(), file, now);
+                revocation == null || !includeDetails ? null : revocation.getReason(), file, now);
     }
 
     private static FileVerdict getFileVerdict(String sentHash, String approvedHash) {

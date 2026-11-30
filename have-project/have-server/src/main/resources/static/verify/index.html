@@ -20,9 +20,17 @@
       <h1>승인 기록 확인</h1>
       <p>로그인 없이 승인 효력과 받은 PDF가 같은 파일인지 확인하세요.</p>
     </header>
-    <p id="status" class="notice" role="status">링크를 확인하는 중이에요.</p>
+    <form id="serial-form" class="panel serial-form">
+      <label for="serial-input">증명서 번호</label>
+      <div class="serial-controls">
+        <input id="serial-input" type="text" placeholder="HAVE-2612-9F3A1C" required maxlength="32"
+          autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button class="btn" type="submit">번호로 확인</button>
+      </div>
+    </form>
+    <p id="status" class="notice" role="status"></p>
     <button type="button" id="retry" class="btn" hidden>다시 확인</button>
-    <section id="result" class="panel" aria-labelledby="record-title" aria-busy="true">
+    <section id="result" class="panel" aria-labelledby="record-title" hidden>
       <header class="panel-head">
         <h2 id="record-title">검증 결과</h2>
         <span id="version" class="badge" hidden></span>
@@ -42,7 +50,7 @@
             <dt>증명서 번호</dt><dd id="serial"></dd>
             <dt>확인 시각</dt><dd id="verified-at"></dd>
           </dl>
-          <details><summary>승인된 파일 해시 보기</summary><p id="approved-hash" class="mono"></p></details>
+          <details id="hash-details"><summary>승인된 파일 해시 보기</summary><p id="approved-hash" class="mono"></p></details>
         </div>
       </div>
     </section>

@@ -102,6 +102,20 @@ summary { cursor: pointer; color: var(--primary); min-height: 44px; padding: 10p
 }
 .btn:hover { background: #f0fdfa; }
 
+.serial-form { padding: 16px 20px; }
+.serial-form label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
+.serial-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.serial-controls input {
+  flex: 1 1 190px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+}
+.serial-controls .btn { margin-bottom: 0; }
+
 @media (max-width: 480px) {
   .public-header { min-height: 64px; }
   .public-main { padding-top: 24px; }
