@@ -128,10 +128,12 @@ function showShell(body, label = '내 작업') {
 function render(focus = false) {
   if (!state) return;
   const parts = route.split('/');
+  if (!isCServerRoute(route)) clearCServerRoute();
   if (route === '#login') {
     if (!focus && $('#login-form')) return;
     $('#app').innerHTML = showLogin();
   } else if (route.startsWith('#verify/')) $('#app').innerHTML = showVerify(parts[1]);
+  else if (isCServerRoute(route)) $('#app').innerHTML = showCServerRoute(route, focus);
   else if (route === '#new') $('#app').innerHTML = showShell(showEditor(), '작업 등록');
   else if (route === '#certificates') $('#app').innerHTML = showShell(showCertificates(), '승인 증명서');
   else if (route === '#notifications') $('#app').innerHTML = showShell(showNotifications(), '알림');

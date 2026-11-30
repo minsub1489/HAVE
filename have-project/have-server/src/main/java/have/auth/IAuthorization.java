@@ -21,6 +21,9 @@ public interface IAuthorization {
     /** 지금 요청의 로그인 사용자(TokenService.getCurrentUserId로 찾은 사용자). 로그인하지 않았으면 401. */
     User getCurrentUser();
 
+    /** 작업 접근 권한을 확인한 뒤 감사 이력의 사용자 이름을 표시하는 데 쓴다. */
+    User getUser(long userId);
+
     /**
      * 사용자가 그 작업에서 그 행동을 할 수 있는가. target은 작업 ID다
      * (버전 · 검토 요청 · 승인 건을 다루는 쪽이 작업 ID로 바꿔 넘긴다).

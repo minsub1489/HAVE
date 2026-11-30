@@ -20,12 +20,17 @@ import java.util.List;
 
 import have.common.HashTool;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 @Component
 public class CertificateSigningKeys {
 
+    private static final Logger LOG = LoggerFactory.getLogger(CertificateSigningKeys.class);
     private static final String ALGORITHM = "Ed25519";
     private static final String KEY_FILE = "certificate-ed25519.keys";
     private final Path directory;
@@ -33,6 +38,16 @@ public class CertificateSigningKeys {
 
     public CertificateSigningKeys(@Value("${have.signing-key.path}") String directory) {
         this.directory = Path.of(directory);
+    }
+
+    /** 서버 재시작 시 저장된 키를 읽는다. 오류가 나면 발급 요청에서 다시 시도한다. */
+    @EventListener(ApplicationReadyEvent.class)
+    public void initialize() {
+        try {
+            getOrCreateKeys();
+        } catch (IOException | GeneralSecurityException error) {
+            LOG.warn("증명서 서명 키를 준비하지 못했습니다. 발급 요청에서 다시 시도합니다.", error);
+        }
     }
 
     public SignedPayload sign(String immutablePayload) throws IOException, GeneralSecurityException {

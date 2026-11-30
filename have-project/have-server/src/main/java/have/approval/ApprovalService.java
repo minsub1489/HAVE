@@ -10,6 +10,9 @@ import have.approval.ApprovalCaseResponse.ApprovalView;
 import have.approval.ApprovalCaseResponse.Condition;
 import have.approval.ApprovalCaseResponse.RevocationView;
 import have.approval.ApprovalCaseResponse.UserRef;
+import have.audit.AuditPayload;
+import have.audit.IAuditLog;
+import have.audit.INotification;
 import have.auth.AuthAction;
 import have.auth.IAuthorization;
 import have.auth.User;
@@ -17,6 +20,8 @@ import have.certificate.Certificate;
 import have.certificate.CertificatePayload;
 import have.common.ApiException;
 import have.common.code.ApprovalEffect;
+import have.common.code.AuditAction;
+import have.common.code.NotificationType;
 import have.common.code.DecisionState;
 import have.common.code.MemberRole;
 import have.common.code.ReviewDecision;
@@ -41,14 +46,19 @@ public class ApprovalService implements IApprovalStatus {
     private final IWorkVersion work;
     private final IReviewResult reviews;
     private final IAuthorization authorization;
+    private final IAuditLog audit;
+    private final INotification notifications;
 
     public ApprovalService(ApprovalRepository approvals, CertificateRepository certificates,
-            IWorkVersion work, IReviewResult reviews, IAuthorization authorization) {
+            IWorkVersion work, IReviewResult reviews, IAuthorization authorization,
+            IAuditLog audit, INotification notifications) {
         this.approvals = approvals;
         this.certificates = certificates;
         this.work = work;
         this.reviews = reviews;
         this.authorization = authorization;
+        this.audit = audit;
+        this.notifications = notifications;
     }
 
     @Transactional(isolation = Isolation.SERIALIZABLE)
@@ -109,6 +119,79 @@ public class ApprovalService implements IApprovalStatus {
         // A의 상태 변경이 같은 트랜잭션에서 D의 이력·알림 및 C의 발급 요청 옵서버를 부른다.
         work.setWorkStatus(target.getWorkId(), WorkStatus.APPROVED);
         return getResponse(decided, work.getReviewTarget(target.getVersionId()), review, actor);
+    }
+
+    /** UC06 — 승인 건을 반려하고 같은 트랜잭션에서 수정 회차를 연다. */
+    @Transactional(isolation = Isolation.SERIALIZABLE)
+    public ApprovalCaseResponse reject(long caseId, String key, int expectedRevision, String reason) {
+        User actor = authorization.getCurrentUser();
+        ApprovalCase approvalCase = requireCase(caseId);
+        ReviewTarget target = work.getReviewTarget(approvalCase.getVersionId());
+        ConfirmedResult review = reviews.getConfirmedResult(target.getVersionId());
+        requireAuthorization(actor, target, AuthAction.REJECT);
+        if (!isDesignatedApprover(target, review, actor)) {
+            throw ApiException.forbidden("지정 최종 승인자만 반려할 수 있어요. 작성자와 검토자는 반려할 수 없어요.");
+        }
+        if (approvalCase.getState() == DecisionState.REJECTED && key.equals(approvalCase.getDecisionKey())) {
+            return getResponse(approvalCase, target, review, actor);
+        }
+        if (approvalCase.getState() != DecisionState.PENDING || approvals.getByDecisionKey(key) != null
+                || target.getStatus() != WorkStatus.APPROVAL_PENDING
+                || target.getVersionNo() != target.getLatestVersionNo()) {
+            throw ApiException.conflict("반려할 수 있는 상태가 아니에요.");
+        }
+        if (target.getRevision() != expectedRevision) {
+            throw ApiException.conflict("다른 창에서 이 버전이 바뀌었어요. 다시 열어 주세요.");
+        }
+        String rejection = requireReason(reason, "반려");
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        ApprovalCase decided = approvals.save(new ApprovalCase(caseId, approvalCase.getReviewId(),
+                target.getVersionId(), DecisionState.REJECTED, rejection, now, key));
+        work.createRevision(target.getVersionId(), null, caseId, null);
+        work.setWorkStatus(target.getWorkId(), WorkStatus.REVISION_REQUIRED, rejection);
+        return getResponse(decided, work.getReviewTarget(target.getVersionId()), review, actor);
+    }
+
+    /** UC10 — 승인 기록은 보존하고 철회와 감사 이벤트를 추가한다. */
+    @Transactional(isolation = Isolation.SERIALIZABLE)
+    public ApprovalView revoke(long approvalId, String key, String reason) {
+        User actor = authorization.getCurrentUser();
+        Approval approval = requireApproval(approvalId);
+        ReviewTarget target = getApprovedTarget(approvalId);
+        if (actor.getUserId() != approval.getApproverId()
+                || !authorization.isAuthorized(actor.getUserId(), target.getWorkId(), AuthAction.REVOKE)) {
+            throw ApiException.forbidden("이 버전을 승인한 최종 승인자만 철회할 수 있어요.");
+        }
+        Revocation existing = getRevocation(approvalId);
+        if (existing != null) {
+            if (!key.equals(existing.getRequestKey())) {
+                throw ApiException.conflict("이미 철회한 승인이에요.");
+            }
+            return getApprovalView(approval, existing);
+        }
+        if (approvals.getRevocationByKey(key) != null) {
+            throw ApiException.conflict("이미 사용한 철회 요청 키예요.");
+        }
+        String revocationReason = requireReason(reason, "철회");
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        Revocation revocation = approvals.saveRevocation(new Revocation(null, approvalId, actor.getUserId(),
+                revocationReason, now, key));
+        audit.record(target.getWorkId(), actor.getUserId(), AuditAction.REVOKE,
+                AuditPayload.of(target.getVersionNo(), revocationReason));
+        Certificate certificate = certificates.getByApproval(approvalId);
+        CertificatePayload payload = CertificatePayload.parse(certificate.getImmutablePayload());
+        notifications.notify(target.getAuthorId(), NotificationType.APPROVAL_REVOKED, target.getVersionId());
+        if (payload.reviewer().userId() != target.getAuthorId()) {
+            notifications.notify(payload.reviewer().userId(), NotificationType.APPROVAL_REVOKED, target.getVersionId());
+        }
+        return getApprovalView(approval, revocation, certificate);
+    }
+
+    private static String requireReason(String reason, String action) {
+        if (reason == null || reason.isBlank() || reason.strip().length() > 2000) {
+            throw ApiException.badRequest(action + " 사유를 2,000자 이내로 입력해 주세요.");
+        }
+        return reason.strip();
     }
 
     @Override
@@ -181,13 +264,8 @@ public class ApprovalService implements IApprovalStatus {
         if (approvalCase.getState() == DecisionState.APPROVED) {
             Approval approval = approvals.getApprovalByCase(approvalCase.getCaseId());
             Certificate certificate = certificates.getByApproval(approval.getApprovalId());
-            CertificatePayload payload = CertificatePayload.parse(certificate.getImmutablePayload());
-            Revocation revocation = getRevocation(approval.getApprovalId());
             certificateId = certificate.getCertificateId();
-            RevocationView revocationView = revocation == null ? null : new RevocationView(
-                    revocation.getRevocationId(), payload.approver(), revocation.getReason(), revocation.getRevokedAt());
-            approvalView = new ApprovalView(approval.getApprovalId(), payload.approver(), approval.getApprovedAt(),
-                    revocation == null ? ApprovalEffect.VALID : ApprovalEffect.REVOKED, revocationView);
+            approvalView = getApprovalView(approval, getRevocation(approval.getApprovalId()), certificate);
         }
         return new ApprovalCaseResponse(approvalCase.getCaseId(), target.getWorkId(), target.getVersionId(),
                 target.getVersionNo(), approvalCase.getReviewId(), approvalCase.getState(),
@@ -195,9 +273,20 @@ public class ApprovalService implements IApprovalStatus {
                 conditions, approvalView, certificateId);
     }
 
+    private ApprovalView getApprovalView(Approval approval, Revocation revocation) {
+        return getApprovalView(approval, revocation, certificates.getByApproval(approval.getApprovalId()));
+    }
+
+    private ApprovalView getApprovalView(Approval approval, Revocation revocation, Certificate certificate) {
+        CertificatePayload payload = CertificatePayload.parse(certificate.getImmutablePayload());
+        RevocationView revocationView = revocation == null ? null : new RevocationView(
+                revocation.getRevocationId(), payload.approver(), revocation.getReason(), revocation.getRevokedAt());
+        return new ApprovalView(approval.getApprovalId(), payload.approver(), approval.getApprovedAt(),
+                revocation == null ? ApprovalEffect.VALID : ApprovalEffect.REVOKED, revocationView);
+    }
+
     private List<Condition> getConditions(ApprovalCase approvalCase, ReviewTarget target,
             ConfirmedResult review, User user) {
-        // TODO(통합): ConfirmedResult에 점수·통과 기준·체크리스트 수치가 없어 판정 요약을 표시한다.
         boolean passed = isPassingReview(target, review);
         boolean sameVersion = target.getVersionId() == approvalCase.getVersionId()
                 && target.getLatestVersionNo() == target.getVersionNo()
@@ -207,12 +296,17 @@ public class ApprovalService implements IApprovalStatus {
         return List.of(
                 new Condition("actor", isDesignatedApprover(target, review, user),
                         "지정 최종 승인자이고 작성자·검토자가 아님"),
-                new Condition("review", passed, "검토 통과 · 치명 오류 없음 · 체크리스트 완료"),
+                new Condition("review", passed, getReviewLabel(review, passed)),
                 new Condition("revision", sameVersion, "검토한 버전과 승인 대상 버전이 같음 (최신 버전 · 잠금 번호 일치)"),
                 new Condition("file", target.getFileHash() != null
                         && target.getFileHash().equals(target.getCurrentFileHash()), "파일 해시가 등록 당시 값과 일치"),
                 new Condition("single", approvalCase.getState() == DecisionState.PENDING
                         && approvals.getApprovalByCase(approvalCase.getCaseId()) == null, "이 버전에 기존 최종 결정이 없음"));
+    }
+
+    private static String getReviewLabel(ConfirmedResult review, boolean passed) {
+        String result = passed ? "검토 통과" : "검토 통과 기준 미충족";
+        return review == null || review.getSummary() == null ? result : result + " · " + review.getSummary();
     }
 
     private boolean isPassingReview(ReviewTarget target, ConfirmedResult review) {

@@ -130,7 +130,7 @@
     return new HaveApiError(status, String(code), String(message), fields);
   }
 
-  async function request(method, path, { body, form } = {}, expectedToken) {
+  async function request(method, path, { body, form, idempotencyKey, responseType } = {}, expectedToken) {
     const url = getApiUrl(path);
     if (typeof method !== 'string' || !method) {
       throw new HaveApiError(0, 'INVALID_REQUEST', '요청 메서드를 확인해 주세요.');
@@ -139,6 +139,13 @@
     const publicRequest = isPublic(verb, url.pathname);
     const headers = new Headers({ Accept: 'application/json' });
     const requestBody = getRequestBody(body, form, headers);
+    if (idempotencyKey !== undefined) {
+      if (verb !== 'POST' || typeof idempotencyKey !== 'string'
+          || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+        throw new HaveApiError(0, 'INVALID_REQUEST', '요청 키를 확인해 주세요.');
+      }
+      headers.set('Idempotency-Key', idempotencyKey);
+    }
     let session;
     try {
       session = publicRequest ? null : await sessions.getSession();
@@ -157,6 +164,7 @@
       throw new HaveApiError(0, 'NETWORK_ERROR', '서버에 연결할 수 없어요.');
     }
     if (response.status === 204) return null;
+    if (response.ok && responseType === 'blob') return response.blob();
 
     let payload = null;
     try {

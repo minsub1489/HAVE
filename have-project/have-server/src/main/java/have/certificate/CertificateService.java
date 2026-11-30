@@ -23,6 +23,7 @@ import have.common.ApiException;
 import have.common.HashTool;
 import have.common.code.ApprovalEffect;
 import have.common.code.AuditAction;
+import have.common.code.DeliveryState;
 import have.common.code.SigningState;
 import have.persistence.approval.ApprovalRepository;
 import have.persistence.approval.CertificateRepository;
@@ -98,6 +99,46 @@ public class CertificateService implements ICertificateData {
         audit.record(target.getWorkId(), user.getUserId(), AuditAction.SHARE_LINK_CREATED,
                 AuditPayload.of(target.getVersionNo()));
         return new CreatedShareLink(link.getLinkId(), token, expiration);
+    }
+
+    /** UC07 — 실패한 증명서의 기존 발급 요청을 다시 대기열에 넣는다. */
+    @Transactional(isolation = Isolation.SERIALIZABLE)
+    public CertificateView retryIssue(long certId) {
+        User user = authorization.getCurrentUser();
+        Certificate certificate = requireCertificate(certificates.getById(certId));
+        ReviewTarget target = approvalService.getApprovedTarget(certificate.getApprovalId());
+        requireMember(target.getWorkId(), user);
+        OutboxEvent event = approvals.getIssue(certId);
+        if (certificate.getSigningState() != SigningState.FAILED
+                || event == null || event.getDeliveryState() != DeliveryState.FAILED) {
+            throw ApiException.conflict("발급에 실패한 증명서만 다시 시도할 수 있어요.");
+        }
+        Certificate pending = certificates.save(new Certificate(certId, certificate.getApprovalId(),
+                certificate.getImmutablePayload(), SigningState.PENDING, null, null, null));
+        approvals.saveIssue(new OutboxEvent(event.getEventId(), certId, DeliveryState.PENDING, event.getRetryCount()));
+        audit.record(target.getWorkId(), user.getUserId(), AuditAction.RETRY_ISSUE, AuditPayload.of(target.getVersionNo()));
+        return getView(pending, user);
+    }
+
+    /** UC07 — 한 링크만 중지한다. */
+    @Transactional(isolation = Isolation.SERIALIZABLE)
+    public ShareLinkView disableShareLink(long linkId) {
+        User user = authorization.getCurrentUser();
+        ShareLink link = certificates.getLink(linkId);
+        if (link == null) {
+            throw ApiException.conflict("이미 중지했거나 없는 링크예요.");
+        }
+        Certificate certificate = requireCertificate(certificates.getById(link.getCertificateId()));
+        ReviewTarget target = approvalService.getApprovedTarget(certificate.getApprovalId());
+        requireMember(target.getWorkId(), user);
+        if (link.getDisabledAt() != null) {
+            throw ApiException.conflict("이미 중지했거나 없는 링크예요.");
+        }
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        certificates.saveLink(new ShareLink(linkId, link.getCertificateId(), link.getTokenHash(), link.getExpiresAt(), now));
+        audit.record(target.getWorkId(), user.getUserId(), AuditAction.SHARE_LINK_DISABLED,
+                AuditPayload.of(target.getVersionNo()));
+        return new ShareLinkView(linkId, "DISABLED", link.getExpiresAt(), now);
     }
 
     /** 06의 공개 토큰 조회. 로그인 세션과 독립적이며 공유 불가 사유를 구분하지 않는다. */

@@ -33,6 +33,9 @@
 | 18 | 11/28 | `TokenService`(createToken · getExpiresAt · getCurrentUserId) 추가. 토큰 구현 · 인터셉터 · `AuthController`는 D, 비밀번호 확인과 사용자 정보는 B의 `AuthorizationPolicy` | 설계서에는 "토큰 확인"으로만 나옴. 1단계에 B와 D가 서로 묻지 않고 일하도록 경계를 정함 | 클래스 v3(01 Auth), 패키지 레벨 3 | 미반영 |
 | 19 | 11/28 | 저장 대응 `TableMapping` 추가, `IPersistence.delete` 추가, `StubPersistence` 구현, 저장 계약을 담당별 하위 패키지(`have.persistence.work` 등)에 두기 | 엔티티 ↔ 테이블 대응을 두 저장 구현이 같은 방식으로 쓰게 하고(행 값 형식 고정), 지정 변경(`setMember`) 때 행을 지우기 위해 | 클래스 v3(08 Persistence), 디자인 패턴 문서 5장(브리지의 Implementor 연산), 패키지 레벨 3 | 미반영 |
 | 20 | 11/28 | 공용 대역 `PlaceholderConfiguration`(인터페이스 구현이 없을 때만 들어가는 빈) | 1단계에 각자 브랜치에서 서버와 테스트가 뜨게 하려고. 진행용이라 2단계가 끝나면 지움(D17) | 없음(진행용, 지운 뒤 반영할 것 없음) | — |
+| 27 | 11/30 | `ConfirmedResult.getSummary`로 승인 화면에 검토 요약을 전달 | 점수·기준·치명 오류·체크리스트 수치를 B의 확정 결과에서 읽음 | 컴포넌트 표(IReviewResult 반환형), 클래스 v3 | 미반영 |
+| 28 | 11/30 | `IAuthorization.getUser(userId)` 추가 | 권한 확인 후 감사 이벤트의 과거 행위자 이름을 조회 | 컴포넌트 표(IAuthorization), 클래스 v3 | 미반영 |
+| 29 | 11/30 | 공유 링크 생성 응답의 QR을 PNG data URL로 반환 | 링크 생성 직후 다운로드 지원(별도 저장 없음) | UC07 순서 다이어그램, 컴포넌트 표 | 미반영 |
 
 ### 1.2 구현하면 더하게 될 것 (가이드라인 10.2)
 

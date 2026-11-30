@@ -80,6 +80,11 @@ public class AuthorizationPolicy implements IAuthorization {
      * 자기 검토 · 자기 승인 금지처럼 버전의 내용을 봐야 하는 규칙은 각 서비스가 따로 확인한다.
      */
     @Override
+    public User getUser(long userId) {
+        return users.getById(userId);
+    }
+
+    @Override
     public boolean isAuthorized(long userId, long target, AuthAction action) {
         Set<MemberRole> roles = getMemberRole(target, userId);
         if (roles.isEmpty()) {

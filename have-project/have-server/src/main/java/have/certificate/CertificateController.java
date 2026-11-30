@@ -4,6 +4,9 @@ import java.time.Instant;
 
 import have.certificate.CertificateService.CertificateView;
 import have.certificate.CertificateService.CreatedShareLink;
+import have.certificate.CertificateService.ShareLinkView;
+
+import org.springframework.dao.ConcurrencyFailureException;
 
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -42,13 +45,32 @@ public class CertificateController {
         String url = ServletUriComponentsBuilder.fromCurrentContextPath().path("/verify/index.html")
                 .fragment(link.token()).build().toUriString();
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
-                .body(new ShareLinkResponse(link.linkId(), link.token(), url, "ACTIVE", link.expiresAt(), null));
+                .body(new ShareLinkResponse(link.linkId(), link.token(), url, "ACTIVE", link.expiresAt(), null,
+                        QRCode.getPngDataUrl(url)));
+    }
+
+    @PostMapping("/api/certificates/{certId}/retry-issue")
+    public CertificateView retryIssue(@PathVariable("certId") long certId) {
+        try {
+            return certificates.retryIssue(certId);
+        } catch (ConcurrencyFailureException collision) {
+            return certificates.retryIssue(certId);
+        }
+    }
+
+    @PostMapping("/api/share-links/{linkId}/disable")
+    public ShareLinkView disableShareLink(@PathVariable("linkId") long linkId) {
+        try {
+            return certificates.disableShareLink(linkId);
+        } catch (ConcurrencyFailureException collision) {
+            return certificates.disableShareLink(linkId);
+        }
     }
 
     public record ShareLinkRequest(Instant expiresAt) {
     }
 
     public record ShareLinkResponse(long linkId, String token, String url, String state,
-            Instant expiresAt, Instant disabledAt) {
+            Instant expiresAt, Instant disabledAt, String qrCode) {
     }
 }

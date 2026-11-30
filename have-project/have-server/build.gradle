@@ -24,6 +24,8 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-jdbc'
     // BCrypt 비밀번호 해시(USER.password_hash)에만 쓴다. 스프링 시큐리티 전체는 넣지 않는다
     implementation 'org.springframework.security:spring-security-crypto'
+    // 공유 링크 QR은 서버에서 만들고 저장하지 않는다.
+    implementation 'com.google.zxing:core:3.5.4'
     runtimeOnly 'org.postgresql:postgresql'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
