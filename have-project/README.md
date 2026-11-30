@@ -83,6 +83,8 @@ Gradle은 설치하지 않습니다. `gradlew`가 처음 실행될 때 내려받
 
 ### 3.2 서버 실행
 
+**가장 간단한 방법**: `run-stub.bat`을 더블클릭합니다(DB 없이). PostgreSQL로는 `.env.example`을 `.env`로 복사해 값을 채우고 `run-jdbc.bat`(3.4). 명령으로 할 때:
+
 ```
 cd have-server
 gradlew.bat test
@@ -110,7 +112,7 @@ gradlew.bat bootRun
 3. **압축해제된 확장 프로그램을 로드합니다** → `have-chrome-extension` 폴더 선택
 4. 툴바의 HAVE 아이콘 → `사이드 패널` 또는 `새 탭에서 열기`
 
-2단계 기반(11/30)부터 서버가 떠 있어야 열립니다(로그인 화면이 먼저 나옵니다). 시연 계정은 `haneul@have.test`(김하늘 · 작성자) · `jieun@have.test`(김지은 · 검토자) · `seoyeon@have.test`(박서연 · 최종 승인자) · `dohyun@have.test` · `woojin@have.test`이고 비밀번호는 모두 `have-demo-1128`입니다(`docs/api.md` 3절). 서버를 띄운 뒤 이 폴더에서 `node tools/demo-seed.mjs`를 실행하면 상태별 시연 작업 6건이 만들어집니다. 파일을 고친 뒤에는 `chrome://extensions`에서 새로 고침(↻)을 누릅니다. 테스트는 이 폴더에서 `node --test have-chrome-extension/tests/*.test.js have-server/src/test/js/*.test.js`(cmd에서 `*`가 안 풀리면 Git Bash에서 실행).
+2단계 기반(11/30)부터 서버가 떠 있어야 열립니다(로그인 화면이 먼저 나옵니다). 시연 계정은 `haneul@have.test`(김하늘 · 작성자) · `jieun@have.test`(김지은 · 검토자) · `seoyeon@have.test`(박서연 · 최종 승인자) · `dohyun@have.test` · `woojin@have.test`이고 비밀번호는 모두 `have-demo-1128`입니다(`docs/api.md` 3절). 서버를 띄운 뒤 이 폴더에서 `node tools/demo-seed.mjs`를 실행하면 상태별 시연 작업 11건이 만들어집니다(`--basic`이면 6건). `node tools/scenario-check.mjs`는 통합 시나리오 S1 ~ S12를 REST로 점검하고 통과 수를 출력합니다. 화면 점검표는 `docs/scenario-checklist.md`입니다. 파일을 고친 뒤에는 `chrome://extensions`에서 새로 고침(↻)을 누릅니다. 테스트는 이 폴더에서 `node --test have-chrome-extension/tests/*.test.js have-server/src/test/js/*.test.js`(cmd에서 `*`가 안 풀리면 Git Bash에서 실행).
 
 ### 3.4 PostgreSQL로 실행 (`jdbc` 프로필)
 

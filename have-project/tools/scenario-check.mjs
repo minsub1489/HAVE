@@ -1,25 +1,23 @@
 // HAVE 통합 시나리오 점검 — 서버의 REST를 시나리오(S1 ~ S13, 1단계 문서 9절)대로 불러 보고 통과 수를 출력한다. 2단계 묶음 1부터 묶음마다 더한다.
 //
-//   1) 서버를 띄운다:  cd have-server && gradlew.bat bootRun
+//   1) 서버를 띄운다:  run-stub.bat (또는 cd have-server && gradlew.bat bootRun)
 //   2) 다른 창에서:    cd have-project && node tools/scenario-check.mjs   (Node 20 이상)
 //
 // 옵션:  --base http://localhost:8080   서버 주소
 //        --files ../.have-data/files    서버의 파일 폴더(S6에서 저장된 파일을 바꿔 봄). 기본은 이 저장소의 .have-data/files
 //        --only S11                     한 시나리오만
+// S9(발급 실패 → 재시도)는 서버 테스트 IssueRetryFlowTest, S13(서버를 끈 상태의 공개 검증)은 화면에서 본다(docs/scenario-checklist.md).
 // 점검용 작업이 서버에 남는다(제목이 "점검 …"). stub 프로필은 서버를 껐다 켜면 사라진다.
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ANSWER, createClient, createPdf, DISCLOSURE, getDate, getForm, getOption, getRequestBody, getSha256, IDS, RISK } from './have-client.mjs';
 
-const args = process.argv.slice(2);
-const getOption = name => args.includes(name) ? args[args.indexOf(name) + 1] : null;
-const BASE = getOption('--base') || 'http://localhost:8080';
+const client = createClient(getOption('--base') || 'http://localhost:8080');
+const { send, call } = client;
 const ONLY = getOption('--only');
 const FILES = getOption('--files') || path.join(path.dirname(fileURLToPath(import.meta.url)), '../.have-data/files');
-const PASSWORD = 'have-demo-1128';
-const USERS = { author: 'haneul@have.test', reviewer: 'jieun@have.test', approver: 'seoyeon@have.test', outsider: 'dohyun@have.test' };
-const IDS = { author: 1, reviewer: 2, approver: 4 };
 
 // ── 점검 도구 ─────────────────────────────────────────────────
 const results = [];
@@ -33,48 +31,9 @@ const checkEqual = (name, actual, expected) => check(name, JSON.stringify(actual
 const checkRejected = (name, response, status, message) => check(name, response.status === status && (response.body?.message || '').includes(message),
   `기대 ${status} "${message}" · 실제 ${response.status} "${response.body?.message || ''}"`);
 
-// ── REST ─────────────────────────────────────────────────────
-const tokens = {};
-/** → { status, body }. 실패도 던지지 않는다 */
-async function send(role, method, path, { body, form, headers = {} } = {}) {
-  const all = { ...headers };
-  if (role) all.Authorization = `Bearer ${await getToken(role)}`;
-  let payload = form;
-  if (!form && body !== undefined) { all['Content-Type'] = 'application/json'; payload = JSON.stringify(body); }
-  const response = await fetch(BASE + path, { method, headers: all, body: payload });
-  const bytes = Buffer.from(await response.arrayBuffer());
-  const isJson = (response.headers.get('content-type') || '').includes('json');
-  return { status: response.status, body: isJson ? JSON.parse(bytes.toString('utf8')) : bytes, headers: response.headers };
-}
-/** 성공해야 하는 요청. 다음 점검의 준비에 쓴다 */
-async function call(role, method, path, options) {
-  const response = await send(role, method, path, options);
-  if (response.status >= 400) throw new Error(`${method} ${path} → ${response.status} ${response.body?.message || ''}`);
-  return response.body;
-}
-async function getToken(role) {
-  if (!tokens[role]) {
-    const response = await fetch(BASE + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: USERS[role], password: PASSWORD }) });
-    if (!response.ok) throw new Error(`로그인 실패(${USERS[role]}): ${response.status}`);
-    tokens[role] = (await response.json()).token;
-  }
-  return tokens[role];
-}
-
 // ── 시험 자료 ─────────────────────────────────────────────────
-const getSha256 = bytes => createHash('sha256').update(bytes).digest('hex');
-const createPdf = (tag = randomUUID()) => Buffer.from(`%PDF-1.4\n% HAVE scenario check ${tag}\n%%EOF\n`, 'latin1');
-const getDate = days => new Date(Date.now() + (days * 24 + 9) * 60 * 60 * 1000).toISOString().slice(0, 10);
-function getForm(parts) {
-  const form = new FormData();
-  for (const [name, value, fileName] of parts) form.append(name, value instanceof Uint8Array ? new Blob([value]) : new Blob([JSON.stringify(value)], { type: 'application/json' }), ...(fileName ? [fileName] : []));
-  return form;
-}
 const getUpload = (file, data = {}, fileName = '점검.pdf') => ({ form: getForm([['file', file, fileName], ['data', data]]) });
-const DISCLOSURE = { noAiUsed: false, usageScope: '목차와 초안 작성에 사용했어요.', tools: [{ toolName: 'ChatGPT', modelName: 'ChatGPT', usageMethod: '초안 작성, 교정·번역', contribution: '' }] };
-const RISK = { aiUsageScore: 2, importanceScore: 2, evidenceGapScore: 1, pastFailureScore: 0, rationale: '핵심 장의 초안을 AI가 썼고 중요도가 높아요.' };
-const REQUEST = { reviewerId: IDS.reviewer, approverId: IDS.approver, message: '3장 근거를 중심으로 봐 주세요.', dueDate: getDate(3) };
-const ANSWER = '버전 ID는 승인 대상을 식별하고 SHA-256은 파일 바이트가 같은지 비교해요.';
+const REQUEST = getRequestBody();
 
 async function createVersion(title = '점검 작업') {
   const pdf = createPdf();
@@ -471,12 +430,7 @@ const SCENARIOS = {
 };
 
 // ── 실행 ─────────────────────────────────────────────────────
-try {
-  await fetch(BASE + '/api/health');
-} catch {
-  console.error(`서버에 연결할 수 없어요: ${BASE} (먼저 gradlew.bat bootRun으로 서버를 띄워 주세요)`);
-  process.exit(1);
-}
+await client.requireServer();
 const names = Object.keys(SCENARIOS).filter(name => !ONLY || name === ONLY);
 if (!names.length) { console.error(`없는 시나리오예요: ${ONLY} (있는 것: ${Object.keys(SCENARIOS).join(', ')})`); process.exit(1); }
 for (const name of names) {
