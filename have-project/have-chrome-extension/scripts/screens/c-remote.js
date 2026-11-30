@@ -320,6 +320,7 @@ addAction('c-disable-link', async button => {
   if (!(await confirmDialog('공유 링크를 중지할까요?', '이 링크로는 더 이상 승인 기록을 볼 수 없어요.', '중지', '취소'))) return;
   await runCCommand(() => HaveCertificateApi.disableShareLink(Number(button.dataset.id)), '공유 링크를 중지했어요.');
 });
+addAction('print-certificate', () => window.print());
 addAction('c-download-cert', () => {
   const cert = cPage.data.certificate;
   download(JSON.stringify({ ...cert, shareLinks: undefined }, null, 2),

@@ -271,9 +271,10 @@ const SCENARIOS = {
   S6: ['저장된 파일이 바뀐 작업의 검토 시작', async () => {
     const work = await createAnswered('점검 S6');
     const folder = path.join(FILES, `w${work.workId}`, 'v1');
+    // 메모리 서버를 다시 띄우면 작업 번호가 1부터라, 같은 폴더에 예전 실행의 파일이 남아 있을 수 있다. 내용이 같은 파일을 고른다
     let target = null;
-    try { target = (await readdir(folder, { withFileTypes: true })).find(f => f.isFile())?.name; } catch {}
-    if (!target || getSha256(await readFile(path.join(folder, target))) !== getSha256(work.pdf)) { check('서버의 파일 폴더를 찾았다(--files)', false, folder); return; }
+    try { for (const f of await readdir(folder, { withFileTypes: true })) if (f.isFile() && getSha256(await readFile(path.join(folder, f.name))) === getSha256(work.pdf)) target = f.name; } catch {}
+    if (!target) { check('서버의 파일 폴더를 찾았다(--files)', false, folder); return; }
     await writeFile(path.join(folder, target), Buffer.concat([work.pdf, Buffer.from('x')]));
     const started = await send('reviewer', 'POST', `/api/review-requests/${work.requestId}/review/start`);
     checkEqual('검토를 시작하지 않고 중지를 알린다', [started.status, started.body.halted, started.body.message, started.body.request.review.state], [200, true, '등록된 파일의 해시가 등록 당시 값과 달라요.', 'HALTED']);

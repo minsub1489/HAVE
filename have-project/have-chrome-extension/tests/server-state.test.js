@@ -116,7 +116,7 @@ test('목록 · 대기열 · 알림 계산이 서버 state에서 그대로 돈�
 
   const approver = (await getState('seoyeon@have.test')).state;
   assert.deepEqual(M.getWork(approver, '7').myRoles, ['APPROVER']);
-  assert.equal(R.getApprovedWorks(approver, '박서연').length, 1);
+  assert.equal(approver.works.filter(w => w.versions.some(v => v.approval && v.request?.approver === '박서연')).length, 1);
   assert.equal(R.getPendingWorks(approver, 'approval', '박서연').length, 0);
 });
 

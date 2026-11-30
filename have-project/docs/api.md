@@ -1,6 +1,6 @@
 # HAVE REST API 계약
 
-2026-11-28 고정 · 11/30 보충(2단계 기반) · 관리 D · 기준 `HAVE_최종_개발_가이드라인.md` 5.1 · 5.2, `HAVE_2단계_개발_가이드라인.md` 4절
+2026-11-28 고정 · 11/30 보충(2단계) · 관리 D · 기준 `HAVE_최종_개발_가이드라인.md` 5.1 · 5.2, `HAVE_2단계_개발_가이드라인.md` 4절
 
 서버(`have-server`)와 클라이언트(`have-chrome-extension`, 공개 검증 페이지)가 주고받는 요청과 응답입니다. 서버를 만드는 사람과 화면을 붙이는 사람이 이 문서 하나를 보고 따로 작업할 수 있게 예시 JSON을 모두 적었습니다.
 
@@ -8,8 +8,7 @@
 - 11/30 보충: 1단계 메모에서 넘어온 것(오류 문장, 4.2 · 4.3의 규칙)과 2단계에 고정한 결정(2.2 · 4.7)을 더했습니다. 주소와 본문 모양은 바뀌지 않았습니다.
 - 주소와 오퍼레이션 이름은 가이드라인 5.2와 같습니다. 본문 필드 이름은 클래스 다이어그램 v3의 속성(= DB 열 이름의 camelCase)을 썼습니다.
 - 설계서에 답이 없던 곳은 11/28에 모두 결정했고(`design-changes.md` 2절), 그 결정대로 적었습니다.
-- 1단계 주소는 모두 구현돼 있습니다(11/30 통합, `main`). "2단계" 주소는 계약만 있고 2단계에 만듭니다.
-- 절 제목 끝에 "2단계"라고 적은 주소는 통합 뒤(2단계)에 만듭니다. 나머지는 1단계에 만듭니다(가이드라인 5.2의 "단계" 열).
+- **모든 주소가 구현돼 있습니다**(11/30, `main`).
 
 ## 목차
 
@@ -91,8 +90,8 @@
 "기여 기록 N" · "근거자료 N"의 N은 그 버전에 새로 붙을 순번입니다. `createRevision`은 `reviewId` · `caseId`가 둘 다 있거나 둘 다 없으면 400, 버전이 `REVIEW_PENDING` · `IN_REVIEW` · `APPROVAL_PENDING`이 아니면 409, 같은 검토 회차 · 승인 건 · 버전으로 두 번 만들면 409입니다.
 
 - 각 서비스가 자기 조건(예: "검토가 시작되기 전에만…")을 먼저 검사하므로 화면에는 보통 그 문장이 나갑니다. "지금 상태에서는 할 수 없는 일이에요…"는 `setWorkStatus`가 막는 마지막 안전장치입니다.
-- 위 표의 HTTP 코드는 1단계 구현을 옮겨 적은 것입니다. 표와 서버가 다르면 서버(와 그 테스트)가 기준이고, 발견하면 이 표를 고칩니다.
-- 2단계에 새 문장이 필요하면 `model.js` · `review-model.js`의 기존 문구를 먼저 찾아 쓰고, 없어서 새로 만든 문장은 이 절의 표에 더합니다.
+- 위 표의 HTTP 코드는 구현을 옮겨 적은 것입니다. 표와 서버가 다르면 서버(와 그 테스트)가 기준이고, 발견하면 이 표를 고칩니다.
+- 새 문장이 필요하면 `model.js` · `review-model.js`의 기존 문구를 먼저 찾아 쓰고, 없어서 새로 만든 문장은 이 절의 표에 더합니다.
 
 ### 상태 확인 (구현됨)
 
@@ -512,7 +511,7 @@
 - `WEB_SOURCE`의 `uri`는 `http` · `https`만(계정 정보가 든 주소는 거절). `SUPPORT_FILE`은 `file` 필수이고 서버가 `fileHash`를 계산합니다.
 - 버전이 `CHALLENGE_PENDING` 이후면 409 "검토 요청 뒤에는 근거자료를 바꿀 수 없어요."(근거자료 · AI 신고 잠금)
 
-### 4.7 수정본 재제출 — `POST /api/works/{workId}/resubmissions` · IWorkAPI.resubmit · UC05 · multipart · 2단계
+### 4.7 수정본 재제출 — `POST /api/works/{workId}/resubmissions` · IWorkAPI.resubmit · UC05 · multipart
 
 | 파트 | 내용 |
 | --- | --- |
@@ -620,7 +619,7 @@
 
 작성자의 이해 확인 화면, 수정본 재제출 화면(`review.feedback.items`가 보완 항목), 작업 상세가 씁니다.
 
-### 5.4 검토 요청 취소 — `POST /api/review-requests/{requestId}/cancel` · IReviewAPI.cancelRequest · 2단계
+### 5.4 검토 요청 취소 — `POST /api/review-requests/{requestId}/cancel` · IReviewAPI.cancelRequest
 
 ```json
 { "reason": "파일을 잘못 올렸어요." }
@@ -654,9 +653,9 @@
 - `rubric`(채점 기준)은 검토자에게만 값을 주고 작성자에게는 `null`.
 - `response`는 답변이 없으면 `null`. `submittedAt`이 `null`이면 임시 저장 상태입니다.
 - `evaluation`은 검토자가 평가한 뒤 `{ "score": 2, "reason": "핵심 주장과 근거를 정확히 설명했어요.", "critical": false }`. 작성자에게는 검토가 끝난 뒤에만 보여 줍니다.
-- `reference`(2단계): 근거를 바꿔 재제출한 버전에서 이전 버전의 답변을 참고로 보여 줄 때 `{ "versionNo": 1, "answer": "…", "confidence": "HIGH" }`. 새로 답한 뒤에도 남습니다. 답변이 그대로 이어진 재제출과 그 밖의 버전은 `null`.
+- `reference`: 근거를 바꿔 재제출한 버전에서 이전 버전의 답변을 참고로 보여 줄 때 `{ "versionNo": 1, "answer": "…", "confidence": "HIGH" }`. 새로 답한 뒤에도 남습니다. 답변이 그대로 이어진 재제출과 그 밖의 버전은 `null`.
 
-### 5.6 답변 임시 저장 — `PUT /api/review-requests/{requestId}/answers` · IReviewAPI.saveAnswers · 2단계
+### 5.6 답변 임시 저장 — `PUT /api/review-requests/{requestId}/answers` · IReviewAPI.saveAnswers
 
 ```json
 {
@@ -723,7 +722,7 @@
 - 버전이 `REVIEW_PENDING`이고 요청이 `REQUESTED`일 때만 → 아니면 409 "검토를 시작할 수 있는 상태가 아니에요."
 - 지정 검토자가 아니거나 작성자 본인이면 403.
 
-### 5.10 검토 임시 저장 — `PUT /api/review-requests/{requestId}/review/draft` · IReviewAPI.saveReviewDraft · 2단계
+### 5.10 검토 임시 저장 — `PUT /api/review-requests/{requestId}/review/draft` · IReviewAPI.saveReviewDraft
 
 ```json
 {
@@ -779,7 +778,7 @@
 - 버전이 `IN_REVIEW`이고 검토가 `IN_PROGRESS`일 때만 → 아니면 409 "검토를 시작한 버전만 결정할 수 있어요."
 - 그 통지로 `PASS_REVIEW` 이력, 최종 승인자와 작성자 알림(`REVIEW_PASSED`)이 남습니다.
 
-### 5.12 수정 요청 — `POST /api/review-requests/{requestId}/review/revision-request` · IReviewAPI.requestRevision · UC04 · 2단계
+### 5.12 수정 요청 — `POST /api/review-requests/{requestId}/review/revision-request` · IReviewAPI.requestRevision · UC04
 
 5.11의 본문에 두 가지를 더합니다.
 
@@ -831,7 +830,7 @@
 - 같은 키로 다시 오면 새 기록 없이 같은 결과를 200으로 돌려줍니다. 이미 결정된 건에 다른 키로 오면 409.
 - 승인 기록 · 증명서(`PENDING`) · 상태 변경 · 이력(`APPROVE`) · 알림(`APPROVED`) · 발급 요청이 한 트랜잭션입니다. 증명서 서명은 커밋 뒤에 서명 작업자가 하므로, 화면은 7.1을 다시 조회해 발급 상태를 확인합니다.
 
-### 6.3 반려 — `POST /api/approval-cases/{caseId}/reject` · IApprovalAPI.reject · UC06 · 2단계
+### 6.3 반려 — `POST /api/approval-cases/{caseId}/reject` · IApprovalAPI.reject · UC06
 
 헤더 `Idempotency-Key`
 
@@ -844,7 +843,7 @@
 - `reason` 1~2,000자 → 아니면 400 "반려 사유를 2,000자 이내로 입력해 주세요."
 - `PENDING`이 아니면 409 "반려할 수 있는 상태가 아니에요."
 
-### 6.4 승인 철회 — `POST /api/approvals/{approvalId}/revoke` · IApprovalAPI.revoke · UC10 · 2단계
+### 6.4 승인 철회 — `POST /api/approvals/{approvalId}/revoke` · IApprovalAPI.revoke · UC10
 
 헤더 `Idempotency-Key`
 
@@ -872,7 +871,7 @@
 
 발급 중(`PENDING`)이면 화면이 몇 초 간격으로 다시 조회합니다.
 
-### 7.2 발급 재시도 — `POST /api/certificates/{certId}/retry-issue` · ICertificateAPI.retryIssue · 2단계
+### 7.2 발급 재시도 — `POST /api/certificates/{certId}/retry-issue` · ICertificateAPI.retryIssue
 
 본문 없음 → 200 — Certificate(`signingState`는 `PENDING`)
 
@@ -904,7 +903,7 @@
 - 발급이 끝나지 않았으면 409 "발급이 끝난 증명서만 공유할 수 있어요." `SHARE_LINK_CREATED` 이력.
 - `qrCode`는 공유 URL을 담은 PNG data URL입니다. QR을 생성할 수 없으면 `null`이며, 공유 링크는 그대로 사용할 수 있습니다. QR 이미지는 저장하지 않습니다.
 
-### 7.4 공유 링크 중지 — `POST /api/share-links/{linkId}/disable` · ICertificateAPI.disableShareLink · 2단계
+### 7.4 공유 링크 중지 — `POST /api/share-links/{linkId}/disable` · ICertificateAPI.disableShareLink
 
 본문 없음 → 200
 
@@ -977,7 +976,7 @@
 
 권한: 구성원만.
 
-### 9.1 이력 조회 — `GET /api/works/{workId}/history?versionNo=&type=` · IHistoryQuery.getHistory · UC09 · 2단계
+### 9.1 이력 조회 — `GET /api/works/{workId}/history?versionNo=&type=` · IHistoryQuery.getHistory · UC09
 
 | 조건 | 값 |
 | --- | --- |
@@ -1009,7 +1008,7 @@
 | `approval` | APPROVE, REJECT, ISSUE_CERTIFICATE, ISSUE_FAILED, RETRY_ISSUE, SHARE_LINK_CREATED, SHARE_LINK_DISABLED, REVOKE |
 | `verify` | VERIFY |
 
-### 9.2 최신 상태 — `GET /api/works/{workId}/status` · IHistoryQuery.getLatestStatus · 2단계
+### 9.2 최신 상태 — `GET /api/works/{workId}/status` · IHistoryQuery.getLatestStatus
 
 200 — 이력의 마지막 이벤트로 알려 줍니다(02의 테이블을 읽지 않음).
 
@@ -1017,7 +1016,7 @@
 { "workId": 12, "eventCount": 14, "lastEvent": { "…": "9.1의 한 건" } }
 ```
 
-### 9.3 해시 체인 확인 — `GET /api/works/{workId}/history/chain` · IHistoryQuery.isChainValid · 2단계
+### 9.3 해시 체인 확인 — `GET /api/works/{workId}/history/chain` · IHistoryQuery.isChainValid
 
 200
 

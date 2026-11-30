@@ -6,7 +6,7 @@ HAVE(AI 협업 결과물 인간 승인 증명 시스템)를 클라이언트–�
 
 **두 단계로 진행합니다.** 11/30(월) 18시까지는 연락 없이 각자 일하고(1단계), 11/30 저녁에 한 번에 합친 뒤 남은 일을 다시 나눕니다(2단계). 1단계에 지킬 규칙은 가이드라인 8.6에 있습니다. 시작하기 전에 꼭 읽어 주세요.
 
-> **11/30 밤부터 2단계입니다.** 1단계는 11/30에 `main`으로 합쳤고(태그 `phase1-integrated`), 2단계의 출발점은 태그 `phase2-base`입니다. **2단계는 네 명이 나누지 않고 팀장 혼자 `main`에서 끝냅니다(11/30 변경). 남은 일과 순서는 `HAVE_2단계_개발_가이드라인.md`, 어디까지 했는지는 `docs/phase2/진행기록.md`에 있습니다.** 이 README의 2 · 4절은 11/28 착수 때의 기록이라 그대로 두었고, 달라진 점은 아래 "2.1"에 적었습니다.
+> **지금은 2단계의 마무리입니다.** 1단계는 11/30에 `main`으로 합쳤고(태그 `phase1-integrated`), 2단계(출발점 태그 `phase2-base`)는 팀장 혼자 `main`에서 묶음 0 ~ 10으로 진행했습니다. **유스케이스 UC01 ~ UC10이 서버와 화면에 모두 구현돼 있습니다.** 어디까지 확인했고 무엇이 남았는지는 `docs/phase2/진행기록.md`, 화면에서 확인할 순서는 `docs/scenario-checklist.md`에 있습니다. 이 README의 2 · 4절은 11/28 착수 때의 기록이라 그대로 두었고, 지금 상태는 아래 "2.1"에 적었습니다.
 
 ## 1. 무엇이 들어 있나
 
@@ -15,11 +15,15 @@ HAVE(AI 협업 결과물 인간 승인 증명 시스템)를 클라이언트–�
 | `HAVE_최종_개발_가이드라인.md` | 누가 무엇을 맡는지(4절), 계약(5절), 일정(7절), 협업 규칙(8절). **가장 먼저 읽습니다** |
 | `docs/api.md` | 모든 REST 주소의 요청 · 응답 예시 JSON |
 | `docs/design-changes.md` | 설계와 달라진 점의 기록, 설계서에 답이 없던 18건과 그 결정 |
+| `docs/scenario-checklist.md` | 시나리오 S1 ~ S13을 화면에서 누르는 순서와 기대 결과 |
+| `docs/phase2/진행기록.md` | 2단계에서 어디까지 했는지, 알려 둘 것 |
 | `docs/phase1/A.md` ~ `D.md` | 1단계 메모. 못 끝낸 항목, 공용 파일 변경 요청, 설계 변경 기록, 통합 때 알릴 점을 **자기 파일에만** 적음 |
 | `docs/reference/` | 용어 · 상태 통일표 사본 |
 | `AGENTS.md` · `CLAUDE.md` | AI 코딩 도구가 먼저 읽는 안내(1단계 규칙, 파일 소유, Spring Boot 4 주의점) |
-| `have-server/` | 서버. Java 21 + Spring Boot 4.1.3 + JDBC + PostgreSQL. 뼈대가 들어 있음 |
-| `have-chrome-extension/` | 크롬 확장 프로그램. HCI 최종본 1.1.0을 화면별 파일로 나눈 개발용 사본 |
+| `have-server/` | 서버. Java 21 + Spring Boot 4.1.3 + JDBC + PostgreSQL. 공개 검증 페이지도 여기서 내려 줌 |
+| `have-chrome-extension/` | 크롬 확장 프로그램 1.2.0(서버 연동판). 구조는 `읽어주세요.md` |
+| `tools/` | 시연 데이터(`demo-seed.mjs`), 시나리오 점검(`scenario-check.mjs`) |
+| `run-stub.bat` · `run-jdbc.bat` | 더블클릭으로 서버 실행(DB 없이 / PostgreSQL) |
 | `팀원공유용_v3/` | 제출한 설계 산출물. **읽기만 하고 고치지 않습니다** |
 | `.env.example` | 서버가 읽는 환경 변수 목록 |
 
@@ -40,18 +44,18 @@ HAVE(AI 협업 결과물 인간 승인 증명 시스템)를 클라이언트–�
 | `docs/api.md` | 예시 JSON이 모두 있음. 11/28 고정 |
 | 설계서에 답이 없던 18건 | 11/28에 모두 결정(`docs/design-changes.md` 2절) |
 
-서비스 · 진입점 · PostgreSQL 저장 구현 · 화면의 서버 연동은 아직 없습니다. 각자 가이드라인 4.4~4.7의 자기 항목을 만듭니다.
+(11/28 당시) 서비스 · 진입점 · PostgreSQL 저장 구현 · 화면의 서버 연동은 아직 없었습니다. 공용 대역은 2단계에서 지웠습니다.
 
-### 2.1 11/30에 달라진 것 (1단계 통합 + 2단계 기반)
+### 2.1 지금 상태 (2단계)
 
 | 무엇 | 상태 |
 | --- | --- |
-| 서버의 1단계 API | 구현됨. 로그인 → 작업 · 버전 등록 → 기여 · 근거 → 위험 분석 → 검토 요청 → 이해 확인 → 검토 통과 → 최종 승인 → 증명서 발급 → 공유 링크 → 공개 검증이 `stub` · `jdbc` 두 프로필에서 됨 |
-| 서버의 2단계 API | 계약만 있음(`docs/api.md`에 "2단계"로 표시): 재제출, 수정 요청, 검토 요청 취소, 임시 저장, 반려, 철회, 발급 재시도, 링크 중지, 이력 조회 |
-| 2단계 계약 추가 | `revision.version_id`, `IReviewResult.getFeedbackItems`, `ConfirmedResult`의 수치 필드, 테스트 도우미 `have.support.DemoFlow`(`docs/design-changes.md` 1.4) |
-| 확장 프로그램 | 서버 방식. 로그인해야 열리고 모든 화면이 서버 데이터로 그려짐. 버튼의 서버 연결은 2단계의 묶음 1 ~ 7(`have-chrome-extension/읽어주세요.md`의 "서버 연동") |
-| 시연 작업 만들기 | `node tools/demo-seed.mjs`(서버가 떠 있을 때). 상태별 작업 6건 |
-| 테스트 | 서버 246개(PostgreSQL 없이는 일부 건너뜀), 확장 프로그램 · 공개 검증 페이지 45개 |
+| 서버 | `docs/api.md`의 모든 주소가 구현됨. `stub`(메모리) · `jdbc`(PostgreSQL) 두 프로필 |
+| 확장 프로그램 | 서버 방식. 로그인 → 작업 등록 → 이해 확인 → 검토 → 최종 승인 · 반려 → 증명서 · 공유 링크 → 재제출 · 철회 → 이력 · 알림 · 팝업까지 서버에 연결됨 |
+| 공개 검증 페이지 | 구현됨(`/verify/index.html`). 공유 링크의 토큰이나 증명서 번호로 검증 |
+| 시연 · 점검 도구 | `node tools/demo-seed.mjs`(상태별 작업 11건), `node tools/scenario-check.mjs`(S1 ~ S12를 REST로 점검) |
+| 테스트 | 서버 333개(PostgreSQL이 없으면 9개 건너뜀), 확장 프로그램 · 공개 검증 페이지 80개. `scenario-check` 144개 |
+| 남은 것 | PostgreSQL 16에서의 테스트 · 시나리오 점검, 실제 Chrome에서의 화면 확인(`docs/phase2/진행기록.md`) |
 
 **확인한 것 — 11/28 착수 때**(Linux, JDK 21, Gradle 8.14.3, PostgreSQL 16, Node 22)
 
@@ -76,7 +80,7 @@ HAVE(AI 협업 결과물 인간 승인 증명 시스템)를 클라이언트–�
 | JDK | **21** (Temurin 21 권장) | 서버. 21이 아니면 빌드되지 않습니다. `java -version`이 21로 나오고 `JAVA_HOME`이 그 JDK를 가리켜야 합니다 |
 | Chrome | 최신 | 확장 프로그램 |
 | Git | — | |
-| PostgreSQL | 16 이상 | `jdbc` 프로필에만 필요. 1단계에는 D만 필요하고 나머지는 12/1까지 없어도 됩니다 |
+| PostgreSQL | 16 이상 | `jdbc` 프로필에만 필요 |
 | Node.js | 18 이상 | 확장 프로그램 테스트, 시연 작업 만들기(`tools/demo-seed.mjs`) |
 
 Gradle은 설치하지 않습니다. `gradlew`가 처음 실행될 때 내려받습니다(몇 분 걸립니다).
@@ -116,20 +120,13 @@ gradlew.bat bootRun
 
 ### 3.4 PostgreSQL로 실행 (`jdbc` 프로필)
 
-PostgreSQL을 설치한 뒤 `psql -U postgres`에서 한 번만:
+1. PostgreSQL 16을 설치하고 `docs/phase1/D-postgresql.md`의 "새 DB 만들기"를 한 번 실행합니다. 감사 이력을 고칠 수 없게 하려고 초기화 계정(`have_init`)과 앱 계정(`have_app`)을 나눕니다.
+2. `.env.example`을 `.env`로 복사해 두 계정의 비밀번호와 `HAVE_TOKEN_SECRET`(길고 임의인 값)을 채웁니다. `.env`는 git에 올리지 않습니다.
+3. `run-jdbc.bat`을 더블클릭합니다. 명령으로 하려면 같은 환경 변수를 넣고 `have-server`에서 `gradlew.bat bootRun --args="--spring.profiles.active=jdbc"`.
 
-```sql
-CREATE USER have WITH PASSWORD 'have';
-CREATE DATABASE have OWNER have;
-```
-
-```
-cd have-server
-gradlew.bat bootRun --args="--spring.profiles.active=jdbc"
-```
-
-- 서버가 시작할 때 테이블 31개를 만듭니다(이미 있으면 건너뜀). 접속 값이 다르면 환경 변수로 줍니다: `set HAVE_DB_URL=…`, `set HAVE_DB_USER=…`, `set HAVE_DB_PASSWORD=…`(`.env.example` 참고).
-- 스키마 SQL을 고친 뒤에는 이미 만들어진 테이블이 바뀌지 않습니다. 개발 중에는 DB를 지우고 다시 만듭니다: `DROP DATABASE have;` 후 위의 `CREATE DATABASE`.
+- 서버가 시작할 때 테이블 31개와 시드 계정을 만듭니다(이미 있으면 건너뜀).
+- 스키마 SQL을 고친 뒤에는 이미 만들어진 테이블이 바뀌지 않습니다. 개발 중에는 DB를 지우고 다시 만듭니다.
+- PostgreSQL을 쓰는 서버 테스트 9개는 `HAVE_D3_TEST_DB_*` 환경 변수가 있을 때만 돕니다(같은 문서의 "권한 확인과 테스트").
 
 ## 4. 각자 어디서 시작하나
 
@@ -158,7 +155,7 @@ gradlew.bat bootRun --args="--spring.profiles.active=jdbc"
 
 - **11/30 저녁**: 팀장이 D → B → A → C 순서로 합치고, 서버를 띄워 API로 정상 흐름을 확인합니다(가이드라인 7.2).
 - **12/1 오전**: 남은 일을 다시 나눕니다(가이드라인 4.3). 기본안은 4.4~4.7의 "2단계 기본안"입니다.
-- **2단계(11/30 변경)**: 위 기본안 대신 `HAVE_2단계_개발_가이드라인.md`대로 합니다. 팀장 혼자 `main`에서 작업 묶음 0 ~ 10을 순서대로 끝냅니다(12/1 목표 1, 12/2 목표 2, 12/3 18시 기능 동결, 12/4 제출).
+- **2단계(11/30 변경)**: 위 기본안 대신 `HAVE_2단계_개발_가이드라인.md`대로 했습니다. 팀장 혼자 `main`에서 작업 묶음 0 ~ 10을 순서대로 끝냅니다(12/1 목표 1, 12/2 목표 2, 12/3 18시 기능 동결, 12/4 제출).
 
 ## 5. AI 도구로 작업할 때
 

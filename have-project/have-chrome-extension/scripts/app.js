@@ -33,12 +33,11 @@ const showIcon = name => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="tru
 
 let state = HaveServerState.createEmptyState(), route = location.hash || '#works', query = '', filter = 'all', sort = 'newest';
 let editor = null, editorStep = 0, editorErrors = {}, dirty = false, saving = false, storageError = '', savedAt = '';
-let questionIndex = 0, answerDraft = null, comparison = null, compareRequest = 0, toastTimer, fileChecking = false, conflictSnapshot = null;
+let questionIndex = 0, answerDraft = null, toastTimer, fileChecking = false;
 // 검토자 · 최종 승인자 · 알림을 보는 사람은 모두 로그인한 사용자다(reload가 맞춘다). 1.1.0의 "역할 시연" 변수 이름을 그대로 둔다.
 let reviewerActor = '', approverActor = '', notifUser = '', roleSubmitting = false;
 let commandError = null;   // 마지막 runCommand의 오류(HaveApiError). 성공하면 null
 let reviewDraft = null, revisionDraft = null, requestDraft = null;
-const conditionsCache = new Map(), chainCache = new Map();
 
 const getTimeText = value => value ? new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Seoul' }).format(new Date(value)).replace(/\. /g, '.').replace(/\.$/, '') + ' KST' : '';
 const getChangedAt = work => work.events.at(-1)?.at || M.getLatestVersion(work).createdAt;
@@ -54,7 +53,6 @@ const isAuthorWork = hash => hash.startsWith('#work/') && !isRoleRoute(hash);
 /** 등록 마법사의 주소. '#new'는 새 작업, '#new/<작업 ID>'는 등록 이어서 하기 · 새 버전 등록 (묶음 1) */
 const isEditorRoute = hash => hash === '#new' || hash.startsWith('#new/');
 const getCurrentWork = () => M.getWork(state, route.split('/')[1]);
-const getRoleActor = () => route.includes('approval') ? approverActor : reviewerActor;
 const getCurrentUser = () => serverUser?.name || '';
 
 function showToast(message) { $('#toast').textContent = message; $('#toast').classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').classList.remove('show'), 4500); }
@@ -143,17 +141,17 @@ function showRoute(focus) {
     $('#app').innerHTML = showLogin();
   } else if (isCServerRoute(route)) $('#app').innerHTML = showCServerRoute(route, focus);
   else if (isEditorRoute(route)) $('#app').innerHTML = showShell(showEditor(), '작업 등록');
-  else if (route === '#certificates') $('#app').innerHTML = showShell(showCertificates(), '승인 증명서');
   else if (route === '#notifications') $('#app').innerHTML = showShell(showNotifications(), '알림');
-  else if (route === '#review-queue' || route === '#approval-queue') $('#app').innerHTML = showRoleScreen(route === '#review-queue' ? 'review' : 'approval');
+  else if (route === '#review-queue') $('#app').innerHTML = showRoleScreen();
   else if (route.startsWith('#work/')) {
     const work = getCurrentWork(), tab = parts[2] || 'overview';
     if (!work) $('#app').innerHTML = showShell(showHeading('작업을 찾을 수 없어요', '내 작업 목록에서 다시 선택해 주세요.') + showLink('#works', '내 작업으로', 'btn'));
-    else if (tab === 'review' || tab === 'approval') $('#app').innerHTML = showRoleScreen(tab, work, parts[3]);
+    else if (tab === 'review') $('#app').innerHTML = showRoleScreen(work, parts[3]);
     else {
-      const labels = { overview: '작업 상세', challenge: '이해 확인', certificate: '증명서', history: '버전 · 이력', revise: '수정본 재제출', request: '검토 다시 요청' };
-      const content = { challenge: () => showChallenge(work), certificate: () => showCertificate(work, parts[3]), history: () => showHistory(work), revise: () => showRevise(work), request: () => showRequestAgain(work) }[tab]?.() ?? showOverview(work);
-      const tabs = ['overview', 'challenge', 'certificate', 'history'].includes(tab) ? showDetailTabs(work, tab) : '';
+      // 최종 승인 · 증명서 · 이력은 c-remote.js가 그린다(위의 isCServerRoute)
+      const labels = { overview: '작업 상세', challenge: '이해 확인', revise: '수정본 재제출', request: '검토 다시 요청' };
+      const content = { challenge: () => showChallenge(work), revise: () => showRevise(work), request: () => showRequestAgain(work) }[tab]?.() ?? showOverview(work);
+      const tabs = ['overview', 'challenge'].includes(tab) ? showDetailTabs(work, tab) : '';
       $('#app').innerHTML = showShell(showHeading(labels[tab] || '작업 상세', work.title, showLink(tab === 'revise' || tab === 'request' ? getWorkRoute(work) : '#works', tab === 'revise' || tab === 'request' ? '작업으로' : '목록으로', 'btn')) + showContext(work) + tabs + content, labels[tab]);
     }
   } else $('#app').innerHTML = showShell(showWorkList(), route === '#attention' ? '내 확인 필요' : '내 작업');
@@ -178,7 +176,7 @@ async function promptDialog(title, text, label, confirmLabel) {
 async function go(hash, skipGuard = false) {
   if (saving || fileChecking || roleSubmitting) { showToast('처리가 끝난 뒤 이동해 주세요.'); return; }
   if (dirty && !skipGuard && !(await confirmDialog('저장하지 않은 내용이 있어요', '이동하면 마지막 저장 이후의 입력은 사라져요. 계속 이동할까요?'))) return;
-  dirty = false; storageError = ''; savedAt = ''; compareRequest++; comparison = null; conflictSnapshot = null; editorErrors = {};
+  dirty = false; storageError = ''; savedAt = ''; editorErrors = {};
   if (hash !== route || !isEditorRoute(hash)) { editor = null; editorStep = 0; }
   answerDraft = null; questionIndex = 0; reviewDraft = null; revisionDraft = null; requestDraft = null;
   route = hash;
@@ -236,13 +234,6 @@ async function runCommand(run, { message = '', form = null } = {}) {
   if (message) showToast(message);
   announce(message || '처리 완료');
   return result ?? true;
-}
-
-/** 1.1.0의 로컬 저장 자리. 서버 방식에서는 쓰지 않는다 — 아직 서버에 연결하지 않은 버튼이 부르면 알려 주기만 한다. */
-async function persist() {
-  const text = '이 기능은 아직 서버에 연결되지 않았어요.';
-  showToast(text); announce(text);
-  return false;
 }
 
 function showGuide(menu = false) {
@@ -311,7 +302,7 @@ document.addEventListener('click', async event => {
 document.addEventListener('input', event => { for (const h of handlers.input) if (h.match(event)) h.run(event); });
 
 document.addEventListener('change', async event => { for (const h of handlers.change) if (h.match(event)) await h.run(event); });
-document.addEventListener('dragover', event => { if (event.target.closest('.upload-drop, .proof-drop')) event.preventDefault(); });
+document.addEventListener('dragover', event => { if (event.target.closest('.upload-drop')) event.preventDefault(); });
 document.addEventListener('drop', async event => { for (const h of handlers.drop) if (h.match(event)) await h.run(event); });
 
 document.addEventListener('submit', async event => { for (const h of handlers.submit) if (h.match(event)) { await h.run(event); return; } });

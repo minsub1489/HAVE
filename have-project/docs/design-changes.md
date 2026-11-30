@@ -32,11 +32,11 @@
 | 17 | 11/28 | `ReviewTarget`에 `latestVersionNo` · `fileName` · `noAiUsed` 추가 | 승인 효력의 최신 버전 번호(04 · 06), 증명서의 파일 이름(05), 위험 분석의 AI 미사용 처리(03)를 02의 테이블을 읽지 않고 얻기 위해 | 클래스 v3(값 객체를 그린다면) | 미반영 |
 | 18 | 11/28 | `TokenService`(createToken · getExpiresAt · getCurrentUserId) 추가. 토큰 구현 · 인터셉터 · `AuthController`는 D, 비밀번호 확인과 사용자 정보는 B의 `AuthorizationPolicy` | 설계서에는 "토큰 확인"으로만 나옴. 1단계에 B와 D가 서로 묻지 않고 일하도록 경계를 정함 | 클래스 v3(01 Auth), 패키지 레벨 3 | 미반영 |
 | 19 | 11/28 | 저장 대응 `TableMapping` 추가, `IPersistence.delete` 추가, `StubPersistence` 구현, 저장 계약을 담당별 하위 패키지(`have.persistence.work` 등)에 두기 | 엔티티 ↔ 테이블 대응을 두 저장 구현이 같은 방식으로 쓰게 하고(행 값 형식 고정), 지정 변경(`setMember`) 때 행을 지우기 위해 | 클래스 v3(08 Persistence), 디자인 패턴 문서 5장(브리지의 Implementor 연산), 패키지 레벨 3 | 미반영 |
-| 20 | 11/28 | 공용 대역 `PlaceholderConfiguration`(인터페이스 구현이 없을 때만 들어가는 빈) | 1단계에 각자 브랜치에서 서버와 테스트가 뜨게 하려고. 진행용이라 2단계가 끝나면 지움(D17) | 없음(진행용, 지운 뒤 반영할 것 없음) | — |
+| 20 | 11/28 | 공용 대역 `PlaceholderConfiguration`(인터페이스 구현이 없을 때만 들어가는 빈) | 1단계에 각자 브랜치에서 서버와 테스트가 뜨게 하려고. 진행용이라 2단계가 끝나면 지움(D17) | 없음(진행용. 75번에서 지움) | — |
 
 ### 1.2 구현하면 더하게 될 것 (가이드라인 10.2)
 
-REST로 만들면 필요한데 v3 설계서에 없는 것입니다. 사용자 찾기(`getUsers`)와 토큰(`TokenService`)은 계약으로 먼저 넣어 1.1로 옮겼습니다. **21 ~ 26번은 1단계에 모두 구현됐습니다(11/30 통합).** 이력 진입점 `HistoryController`만 2단계(묶음 7)에 만듭니다.
+REST로 만들면 필요한데 v3 설계서에 없는 것입니다. 사용자 찾기(`getUsers`)와 토큰(`TokenService`)은 계약으로 먼저 넣어 1.1로 옮겼습니다. **21 ~ 26번은 모두 구현됐습니다(1단계 통합 11/30. 이력 진입점 `HistoryController`는 C가 2단계에 만듦, 60번).
 
 | 번호 | 무엇을 추가 | 이유 | 고쳐야 할 산출물 | 담당 |
 | --- | --- | --- | --- | --- |
@@ -106,7 +106,33 @@ REST로 만들면 필요한데 v3 설계서에 없는 것입니다. 사용자 �
 | 65 | 11/30 | `IWorkVersion.getBaseVersionId(versionId)` 추가: 재제출로 생긴 버전의 직전 버전 (묶음 5, 02 → 03 제공) | 03이 근거를 바꾼 재제출의 과제에 이전 답변(`reference`)을 실으려면 직전 버전을 알아야 하는데 REVISION은 02의 테이블임 | 컴포넌트 표(IWorkVersion), 클래스 v3 | 미반영 |
 | 66 | 11/30 | `RevisionController`(UC05 진입점)와 `RevisionService.resubmit` · `isAllResolved` · `isBasisChanged`, 03의 `ReReviewObserver` 구현. `RevisionService`는 `IReviewResult`를 나중에 연결(`@Lazy`) (묶음 5, A14 · B14) | 보완 항목을 02가 03에서 얻으므로(결정 2) 빈이 서로를 기다림. 기여 기록은 1.1.0처럼 새 버전에 이어받음 | 클래스 v3(RevisionController), 순서 다이어그램 UC05 | 미반영 |
 | 67 | 11/30 | `WorkStatusSubject`가 `RevisionRepository`로 재제출로 생긴 버전인지 봄. 그 버전의 모든 전이에서 `StatusChange.isResubmission()`이 참(결정 4) (묶음 5) | 근거를 바꾼 재제출의 답변 제출을 "재제출" 알림으로 보내기 위함 | 디자인 패턴 문서 7장 | 미반영 |
+| 68 | 11/30 | 03의 요청 객체 `CancelForm` · `RevisionForm`, `ReviewRepository.deleteEvaluation`, 검토 화면의 "임시 저장" 버튼 (묶음 2 · 3, B13 · B15) | 취소 사유 · 수정 요청 본문을 받고, 임시 저장에서 점수를 지운 과제의 평가를 없앰. 1.1.0에는 검토 임시 저장 버튼이 없었음 | HCI 문서(검토 화면), 패키지 레벨 3(값 객체를 그린다면) | 미반영 |
+| 69 | 11/30 | 02의 재제출 요청 · 응답 객체 `ResubmitRequest` · `ResubmitDetail` · `ResubmitResult` (묶음 5, A14) | 4.7의 multipart 본문과 응답 | 패키지 레벨 3(값 객체를 그린다면) | 미반영 |
+| 70 | 11/30 | 확장 프로그램의 로컬 공개 검증 화면(`screens/verify.js`, `#verify/<토큰>`) 제거. 공개 검증은 서버가 내려 주는 공개 검증 페이지 하나 (묶음 4) | 서버의 서명 · 효력 판정을 받아야 하고, 로그인하지 않은 검증자가 쓰는 화면이라 확장 프로그램 밖에 둠 | HCI 문서(공개 검증 화면), 패키지 다이어그램 레벨 3(확장 프로그램) | 미반영 |
+| 71 | 11/30 | 이력 로더 `HaveHistoryApi.loadHistory`(슬라이스 50)가 `work.events`를 채움. 화면의 취소 사유는 이력(`CANCEL_REQUEST`)에서 읽음 (묶음 7) | 작업 목록의 최근 변경 시각 · 작업 상세의 최근 활동. 취소 사유는 DB 열이 없음(2절 10번) | 없음(구현) | — |
+| 72 | 11/30 | 팝업 · 아이콘 배지를 서버 방식으로: 할 일 수 `getTodoCount`(내 확인 필요 + 이어서 등록 + 검토 + 승인), 로그아웃하면 지움. 알림은 로그인한 사용자의 것만, 누르면 그 작업에서의 역할에 맞는 화면으로 (묶음 7) | 1.1.0은 작성자 기준 고정이고 알림 화면에 "시연 계정" 선택이 있었음 | HCI 문서(팝업 · 알림 화면) | 미반영 |
+| 73 | 11/30 | 개발 도구 `tools/have-client.mjs` · `demo-seed.mjs` · `scenario-check.mjs`, 실행 파일 `run-stub.bat` · `run-jdbc.bat` (묶음 8) | 시연 데이터와 통합 시나리오 S1 ~ S12 점검, 더블클릭 실행 | 없음(개발 도구). 배치 다이어그램의 실행 방법을 적는다면 함께 | — |
+| 74 | 11/30 | 없는 사용자를 구성원으로 지정하면 400 "사용자를 찾을 수 없어요. 목록에서 다시 골라 주세요."(`AuthorizationPolicy.addMember` · `setMember`) (묶음 9) | 외래 키 오류가 500으로 나가고 있었음 | HCI 문구 목록 | 미반영 |
+| 75 | 11/30 | 공용 대역 `PlaceholderConfiguration`(20번) 삭제 (묶음 10, D17) | 모든 인터페이스의 구현이 있음 | 없음 | — |
+| 76 | 11/30 | 04 · 05 · 06의 응답 · 서명 값 13개를 Java `record`에서 getter 클래스로 바꿈(JSON 모양은 같음) (묶음 10) | 접근자 이름 규칙(`get…` · `is…`) | 없음(이름이 설계와 같아짐) | — |
+| 77 | 11/30 | 확장 프로그램의 1.1.0 로컬 규칙 · 저장소 · 시연 데이터(`storage.js` · `seed.js` · `screens/approval.js` · `certificate.js` · `history.js`, `model.js` · `review-model.js`의 상태 변경 함수) 삭제 (묶음 10) | 규칙이 모두 서버에 있음. `model.js` · `review-model.js`에는 코드 값 · 조회 · 입력 검사만 남음 | 패키지 다이어그램 레벨 3(확장 프로그램), 구조유형 3절 | 미반영 |
 
+### 1.6 산출물 역반영 목록 (마감 뒤 `팀원공유용_v3`의 다음 판에)
+
+위 표의 "고쳐야 할 산출물"을 산출물별로 모은 것입니다. 괄호는 기록 번호입니다. 산출물을 고치면 위 표의 "반영" 칸을 날짜로 바꿉니다. **지금까지 반영한 산출물은 없습니다**(개발 중에는 `팀원공유용_v3`를 고치지 않음).
+
+| 산출물 | 고칠 것 (기록 번호) |
+| --- | --- |
+| 유스케이스 명세 | UC02 · UC03의 검토자 · 최종 승인자 선택과 취소 뒤 다시 요청(14), UC08의 증명서 번호 검증(43 · 62) |
+| 클래스 v3 | 값 객체와 열거형(7 · 8 · 17 · 25), 01 `AuthorizationPolicy` · `TokenService`(13 · 15 · 18 · 58), 02 `RevisionService` · `WorkRepository` · `StorageFileStore` · `VersionService` · `EvidenceService` · `WorkStatusSubject` · `Revision`(12 · 16 · 27 · 28 · 29 · 32 · 33 · 34 · 48 · 65), 03 `Review` · `ReviewQuery`(4 · 37 · 57), 08 Persistence(19), 진입점(21 · 55 · 60 · 66), 서버 타입 수(9 · 21) |
+| 순서 다이어그램 | UC03(13 · 15), UC04 · UC06(10 · 16 · 22), UC05(49 · 66), UC07(59), UC08(62), UC09(15) |
+| 상태 다이어그램 | ①의 노트(31) |
+| 패키지 다이어그램 | 공통(9), 레벨 3 서버(18 · 19 · 21 · 25 · 37 · 38 · 68 · 69), 레벨 3 확장 프로그램(11 · 53 · 70 · 77) |
+| 컴포넌트 다이어그램 · 표 | `IWorkVersion`(12 · 16 · 65), `IAuthorization`(13 · 15 · 58), `IWorkAPI` · `IReviewAPI` · `ICertificateAPI`(22 · 23 · 24 · 59 · 62), `IReviewResult`(49 · 57), `INotification` 사용처(26), 값 객체(8), 05 내부 조회(42) |
+| 구조유형 · 배치 | 3절 · 5절(21 · 53 · 77), 배치 다이어그램의 파일 저장소(29) |
+| 디자인 패턴 문서 | 5장 브리지의 Implementor 연산(19), 7장 옵서버(12 · 14 · 51 · 67) |
+| DB 문서 | 구현 표기(1), 6단계 기본값 · NULL(2 · 3 · 4 · 48), WORK_MEMBER 제약(14), `file_uri` 설명(30), 채점 기준(36), 권한(47), CERTIFICATE 인덱스(62) |
+| HCI 문서 | 문구 목록(35 · 41 · 74), 등록 · 작업 목록(56 · 63 · 64), 검토(36 · 68), 최종 승인 · 증명서 · 이력(61), 공개 검증(70), 팝업 · 알림(72) |
 
 ## 2. 설계서에 답이 없던 것 (열린 항목) — 모두 결정
 

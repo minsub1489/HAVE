@@ -8,11 +8,11 @@ HAVE(AI 협업 결과물 인간 승인 증명 시스템)의 실제 제품입니�
 
 | 만드는 것 | 폴더 | 지금 상태 |
 | --- | --- | --- |
-| 서버 | `have-server/` | Java 21 + Spring Boot 4.1.3 + JDBC + PostgreSQL. 1단계 API(등록 ~ 승인 · 증명서 · 공개 검증)가 구현돼 있음. 2단계에 재제출 · 수정 요청 · 반려 · 철회 · 이력 조회를 더함 |
-| 크롬 확장 프로그램 | `have-chrome-extension/` | 순수 JavaScript(Manifest V3). 2단계 기반(11/30)부터 서버 방식(로그인 필수, 서버 데이터로 화면을 그림). 버튼의 서버 연결을 2단계에 함 |
+| 서버 | `have-server/` | Java 21 + Spring Boot 4.1.3 + JDBC + PostgreSQL. `docs/api.md`의 모든 주소가 구현돼 있음 |
+| 크롬 확장 프로그램 | `have-chrome-extension/` | 순수 JavaScript(Manifest V3) 1.2.0. 서버 방식(로그인 필수, 서버 데이터로 화면을 그림). UC01 ~ UC10의 화면이 서버에 연결돼 있음 |
 | 공개 검증 페이지 | `have-server/src/main/resources/static/verify/` | 구현됨 |
 
-**두 단계로 진행합니다.** 11/30(월) 18시까지의 **1단계**(네 명이 각자 브랜치에서)는 끝났고 `main`에 합쳤습니다. 지금은 **2단계**이고, 팀장 혼자 `main`에서 남은 일을 끝냅니다(11/30 변경). 이 문서 4절의 규칙에 더해 **바로 아래의 2단계 규칙**을 지킵니다.
+**두 단계로 진행합니다.** 11/30(월) 18시까지의 **1단계**(네 명이 각자 브랜치에서)는 끝났고 `main`에 합쳤습니다. 지금은 **2단계**이고, 팀장 혼자 `main`에서 남은 일을 끝냅니다(11/30 변경. 묶음 0 ~ 10의 구현이 끝나 확인과 마감만 남음 — `docs/phase2/진행기록.md`). 이 문서 4절의 규칙에 더해 **바로 아래의 2단계 규칙**을 지킵니다.
 
 ### 2단계 규칙 (11/30 밤 ~ 12/4) — 지금 적용
 
@@ -20,7 +20,7 @@ HAVE(AI 협업 결과물 인간 승인 증명 시스템)의 실제 제품입니�
 
 1. **묶음 단위로 일합니다.** 남은 일은 유스케이스 흐름 순서의 묶음 0 ~ 10입니다. 한 묶음에서 서버 항목 → 화면 연결 → 테스트 → 화면 확인까지 끝내고, 끝나면 `docs/phase2/진행기록.md`를 고칩니다. 사용자가 묶음을 말하지 않았으면 진행기록에서 다음 묶음을 찾습니다.
 2. **`docs/api.md`가 서버와 화면의 기준입니다.** 주소 · 본문 · 오류 문장을 바꾸거나 더해야 하면 코드와 문서를 함께 고칩니다. 인터페이스 · 스키마를 바꾸거나 설계서에 없는 클래스 · 오퍼레이션을 더하면 `docs/design-changes.md`에 한 줄을 더합니다.
-3. **화면은 서버 방식으로 연결합니다.** 버튼 처리에서 `persist(M.어떤규칙(state, …))`를 `runCommand(() => Have…Api.명령(…), { message })`로 바꿉니다. 클라이언트가 다음 상태를 계산하지 않고, `state`를 직접 고치지 않습니다. 방법과 `state`의 모양은 `have-chrome-extension/읽어주세요.md`의 "서버 연동"입니다. 로더를 고칠 때는 필드를 더하기만 합니다.
+3. **화면은 서버 방식입니다.** 버튼 처리는 `runCommand(() => Have…Api.명령(…), { message })`로 명령을 보냅니다. 클라이언트가 다음 상태를 계산하지 않고, `state`를 직접 고치지 않습니다. 방법과 `state`의 모양은 `have-chrome-extension/읽어주세요.md`의 "서버 연동"입니다. 로더를 고칠 때는 필드를 더하기만 합니다.
 4. **서버 전체를 띄우는 테스트(`@SpringBootTest`)에서 다른 서브시스템의 빈을 `@MockitoBean`으로 바꾸지 않습니다.** `have.support.DemoFlow`(test)로 시드 계정과 REST를 써서 원하는 상태를 만듭니다. 서비스 단위 테스트와 `@WebMvcTest`의 Mockito는 됩니다.
 5. **상태 변경은 `IWorkVersion.setWorkStatus`로만** 하고, 다른 서브시스템의 테이블은 직접 읽지 않고 인터페이스로 얻습니다(1단계 문서 4.8 · 5.3).
 6. **커밋하기 전에** `gradlew test`와 `node --test have-chrome-extension/tests/*.test.js have-server/src/test/js/*.test.js`가 모두 통과해야 합니다.
@@ -66,9 +66,9 @@ HAVE(AI 협업 결과물 인간 승인 증명 시스템)의 실제 제품입니�
 | --- | --- | --- |
 | A | `have.work`(`WorkStatusSubject` 포함, 인터페이스와 값 객체 제외), `have.persistence.work`(`StorageFileStore` · `WorkRepository` · `RevisionRepository` · 대응) | `screens/works.js` · `register.js` · `revise.js`, `api/work-api.js`(2단계에 `registration.js`) |
 | B | `have.review`, `have.auth`(`have.auth.token`과 인터페이스 제외), `have.persistence.auth` · `have.persistence.review` | `screens/challenge.js` · `review.js`, `api/review-api.js` |
-| C | `have.approval`, `have.certificate`, `have.verification`(인터페이스와 값 객체 제외), `have.persistence.approval`, 2단계에 `audit`의 `HistoryService` | `screens/approval.js` · `certificate.js` · `history.js`, `api/approval-api.js` · `certificate-api.js` · `history-api.js` |
-| D | `have.audit`(기록 · 알림), `have.auth.token`(`TokenService` 구현 · 인터셉터 · `AuthController`), `have.persistence`의 `JdbcPersistence` · `DatabaseConnectionPool`, `have.persistence.audit`, `build.gradle` · `application*.yml`. 2단계에 `have.bootstrap` · `have.common` 정리 | `app.html` · `app.js`, `start.js`, `screens/notifications.js` · `verify.js` · `login.js`, `api/api-client.js` · `auth-api.js` · `notification-api.js`, `popup.js`, `background.js`, `manifest.json`, 공개 검증 페이지 |
-| 공용(1단계에는 아무도 고치지 않음, 2단계에는 고치기 전에 알림) | 인터페이스와 값 객체, `have.common`(코드 값 포함), `have.bootstrap`, `TableMapping` · `IPersistence` · `Repository` · `StubPersistence` · `FileStore`, `db/schema` | `screens/role.js`(B · C), `review-ui.js`(B · C), `model.js`, `registration.js` |
+| C | `have.approval`, `have.certificate`, `have.verification`(인터페이스와 값 객체 제외), `have.persistence.approval`, 2단계에 `audit`의 `HistoryService` | `screens/c-remote.js`(최종 승인 · 증명서 · 이력), `api/approval-api.js` · `certificate-api.js` · `history-api.js` |
+| D | `have.audit`(기록 · 알림), `have.auth.token`(`TokenService` 구현 · 인터셉터 · `AuthController`), `have.persistence`의 `JdbcPersistence` · `DatabaseConnectionPool`, `have.persistence.audit`, `build.gradle` · `application*.yml`. 2단계에 `have.bootstrap` · `have.common` 정리 | `app.html` · `app.js`, `start.js`, `screens/notifications.js` · `login.js`, `api/api-client.js` · `auth-api.js` · `notification-api.js`, `popup.js`, `background.js`, `manifest.json`, 공개 검증 페이지 |
+| 공용(1단계에는 아무도 고치지 않음, 2단계에는 고치기 전에 알림) | 인터페이스와 값 객체, `have.common`(코드 값 포함), `have.bootstrap`, `TableMapping` · `IPersistence` · `Repository` · `StubPersistence` · `FileStore`, `db/schema` | `screens/role.js` · `review-ui.js`(B), `model.js`, `registration.js` |
 
 ## 4. 반드시 지킬 규칙
 
@@ -135,7 +135,7 @@ Spring Boot 3 기준으로 쓰면 빌드가 깨집니다. 아래는 이 프로�
 - 상태 다이어그램의 가드는 메서드 안의 조건 검사로, 순서 다이어그램의 메시지는 받는 쪽 클래스의 메서드로 옮깁니다.
 - 테스트: 서비스 메서드마다 정상 1개와 예외 1개 이상. 테스트 메서드 이름은 한글로 써도 됩니다(`직전_버전과_같은_파일이면_409다`). 다른 사람의 인터페이스는 Mockito로 대신하고(예는 가이드라인 5.3), 자기 Repository는 `new StubPersistence(List.of(내 대응…))`로 확인합니다(예는 `StubPersistenceTest`). 진입점은 `@WebMvcTest` + `@MockitoBean`. 서버 전체를 띄우는 테스트의 예는 `HaveServerApplicationTest`.
 - 확장 프로그램의 화면 파일은 `addAction` · `addActionPrefix` · `addHandler`로 이벤트를 받습니다(`have-chrome-extension/읽어주세요.md`). `app.js`에 화면별 분기를 넣지 않습니다. 서버 호출은 `scripts/api/*.js` 모듈에 모으고 함수 이름을 서버 오퍼레이션과 같게 씁니다. 모듈은 `HaveApi.request(method, path, { body, form })`를 씁니다(가이드라인 6.2).
-- 화면 하나를 서버 호출로 바꿀 때 다른 화면이 쓰는 `model.js` 함수는 지우지 않습니다. 확장 프로그램은 언제나 열려야 합니다.
+- 다른 화면이 쓰는 `model.js` 함수는 지우지 않습니다. 확장 프로그램은 언제나 열려야 합니다.
 
 ## 8. 끝내기 전에 확인
 
