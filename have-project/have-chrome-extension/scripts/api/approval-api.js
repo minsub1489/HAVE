@@ -7,17 +7,21 @@
 })(globalThis, function createApprovalApi(api, serverState) {
   'use strict';
 
-  /** 멱등 키 헤더. 대화 상자를 열 때 crypto.randomUUID()로 만들고, 같은 요청을 다시 보낼 때 같은 키를 쓴다 */
-  const getKeyHeader = key => ({ 'Idempotency-Key': key });
-
   // ── 원시 호출 ──
+  // 승인 · 반려 · 철회의 idempotencyKey는 대화 상자를 열 때 crypto.randomUUID()로 만들고, 같은 요청을 다시 보낼 때 같은 키를 쓴다.
+  // 함수 모양은 C의 화면(screens/c-remote.js, PR #6)이 쓰는 그대로다.
   const getApprovalCase = versionId => api.request('GET', `/api/versions/${versionId}/approval-case`);
-  /** body: { expectedRevision } */
-  const approve = (caseId, body, key) => api.request('POST', `/api/approval-cases/${caseId}/approve`, { body, headers: getKeyHeader(key) });
-  /** 2단계(C14). body: { expectedRevision, reason } */
-  const reject = (caseId, body, key) => api.request('POST', `/api/approval-cases/${caseId}/reject`, { body, headers: getKeyHeader(key) });
-  /** 2단계(C15). body: { reason } */
-  const revoke = (approvalId, body, key) => api.request('POST', `/api/approvals/${approvalId}/revoke`, { body, headers: getKeyHeader(key) });
+  const approve = (caseId, expectedRevision, idempotencyKey) =>
+    api.request('POST', `/api/approval-cases/${caseId}/approve`, { body: { expectedRevision }, idempotencyKey });
+  /** UC06 반려 */
+  const reject = (caseId, expectedRevision, reason, idempotencyKey) =>
+    api.request('POST', `/api/approval-cases/${caseId}/reject`, { body: { expectedRevision, reason }, idempotencyKey });
+  /** UC10 승인 철회 */
+  const revoke = (approvalId, reason, idempotencyKey) =>
+    api.request('POST', `/api/approvals/${approvalId}/revoke`, { body: { reason }, idempotencyKey });
+  /** C의 화면이 쓰는 작업 조회(HaveWorkApi.getWorks · getWork와 같은 주소). approverOnly면 내가 최종 승인자인 작업만 */
+  const getWorks = (approverOnly = false) => api.request('GET', '/api/works' + (approverOnly ? '?role=APPROVER' : ''));
+  const getWork = workId => api.request('GET', `/api/works/${workId}`);
 
   // ── 서버 상태: 승인 슬라이스 ──
   const DECIDED = ['APPROVAL_PENDING', 'APPROVED', 'REVISION_REQUIRED'];
@@ -46,5 +50,5 @@
   }
   serverState?.addLoader('approval', 30, loadApprovals);
 
-  return { getApprovalCase, approve, reject, revoke, setApprovalView, loadApprovals };
+  return { getApprovalCase, approve, reject, revoke, getWorks, getWork, setApprovalView, loadApprovals };
 });

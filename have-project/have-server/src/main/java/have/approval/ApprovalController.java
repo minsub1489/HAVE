@@ -1,10 +1,16 @@
 package have.approval;
 
 import java.util.UUID;
+import java.util.function.Supplier;
+
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+import have.approval.ApprovalCaseResponse.ApprovalView;
 
 import have.common.ApiException;
 
-import org.springframework.dao.CannotSerializeTransactionException;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,27 +30,49 @@ public class ApprovalController {
 
     @GetMapping("/api/versions/{versionId}/approval-case")
     public ApprovalCaseResponse getApprovalCase(@PathVariable("versionId") long versionId) {
-        try {
-            return approvals.getApprovalCase(versionId);
-        } catch (DuplicateKeyException | CannotSerializeTransactionException collision) {
-            return approvals.getApprovalCase(versionId);
-        }
+        return retryCollision(() -> approvals.getApprovalCase(versionId));
     }
 
     @PostMapping("/api/approval-cases/{caseId}/approve")
     public ApprovalCaseResponse approve(@PathVariable("caseId") long caseId,
             @RequestHeader(name = "Idempotency-Key", required = false) String key,
-            @RequestBody ApproveRequest body) {
+            @RequestBody DecisionRequest body) {
         String normalizedKey = getDecisionKey(key);
-        if (body.expectedRevision() == null || body.expectedRevision() < 0) {
+        int revision = requireRevision(body.getExpectedRevision());
+        return retryCollision(() -> approvals.approve(caseId, normalizedKey, revision));
+    }
+
+    @PostMapping("/api/approval-cases/{caseId}/reject")
+    public ApprovalCaseResponse reject(@PathVariable("caseId") long caseId,
+            @RequestHeader(name = "Idempotency-Key", required = false) String key,
+            @RequestBody DecisionRequest body) {
+        String normalizedKey = getDecisionKey(key);
+        int revision = requireRevision(body.getExpectedRevision());
+        return retryCollision(() -> approvals.reject(caseId, normalizedKey, revision, body.getReason()));
+    }
+
+    @PostMapping("/api/approvals/{approvalId}/revoke")
+    public ApprovalView revoke(@PathVariable("approvalId") long approvalId,
+            @RequestHeader(name = "Idempotency-Key", required = false) String key,
+            @RequestBody DecisionRequest body) {
+        String normalizedKey = getDecisionKey(key);
+        return retryCollision(() -> approvals.revoke(approvalId, normalizedKey, body.getReason()));
+    }
+
+    private static <T> T retryCollision(Supplier<T> operation) {
+        try {
+            return operation.get();
+        } catch (DuplicateKeyException | ConcurrencyFailureException collision) {
+            // 앞 호출이 롤백된 뒤 새 트랜잭션에서 결정 키를 확인한다.
+            return operation.get();
+        }
+    }
+
+    private static int requireRevision(Integer revision) {
+        if (revision == null || revision < 0) {
             throw ApiException.badRequest("잠금 번호를 확인해 주세요.");
         }
-        try {
-            return approvals.approve(caseId, normalizedKey, body.expectedRevision());
-        } catch (DuplicateKeyException | CannotSerializeTransactionException collision) {
-            // 최초 호출의 트랜잭션이 롤백된 뒤 새로 읽어 재전송인지 확인한다.
-            return approvals.approve(caseId, normalizedKey, body.expectedRevision());
-        }
+        return revision;
     }
 
     private static String getDecisionKey(String key) {
@@ -59,6 +87,23 @@ public class ApprovalController {
         throw ApiException.badRequest("Idempotency-Key 헤더에 UUID를 넣어 주세요.");
     }
 
-    public record ApproveRequest(Integer expectedRevision) {
+    public static final class DecisionRequest {
+        private final Integer expectedRevision;
+        private final String reason;
+
+        @JsonCreator
+        public DecisionRequest(@JsonProperty("expectedRevision") Integer expectedRevision,
+                @JsonProperty("reason") String reason) {
+            this.expectedRevision = expectedRevision;
+            this.reason = reason;
+        }
+
+        public Integer getExpectedRevision() {
+            return expectedRevision;
+        }
+
+        public String getReason() {
+            return reason;
+        }
     }
 }

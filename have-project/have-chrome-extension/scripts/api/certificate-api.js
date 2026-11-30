@@ -11,11 +11,11 @@
   const getCertificate = certificateId => api.request('GET', `/api/certificates/${certificateId}`);
   /** 승인 ID로 찾는다(7.1의 추가 조회). 없으면 404 */
   const getCertificateByApproval = approvalId => api.request('GET', '/api/certificates' + api.getQuery({ approvalId }));
-  /** 2단계(C16) */
+  /** UC07 발급 재시도 */
   const retryIssue = certificateId => api.request('POST', `/api/certificates/${certificateId}/retry-issue`);
-  /** body: { expiresAt } (만료 없음은 null). 응답의 token · url은 이때 한 번만 온다 */
-  const createShareLink = (certificateId, body) => api.request('POST', `/api/certificates/${certificateId}/share-links`, { body });
-  /** 2단계(C16) */
+  /** expiresAt: ISO 시각, 만료 없음은 null. 응답의 token · url은 이때 한 번만 온다(함수 모양은 C의 화면이 쓰는 그대로) */
+  const createShareLink = (certificateId, expiresAt) => api.request('POST', `/api/certificates/${certificateId}/share-links`, { body: { expiresAt } });
+  /** UC07 공유 링크 중지 */
   const disableShareLink = linkId => api.request('POST', `/api/share-links/${linkId}/disable`);
   /** 로그인 없이 부른다. body: { token, fileHash } */
   const verify = body => api.request('POST', '/api/public/verifications', { body });

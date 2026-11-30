@@ -165,13 +165,13 @@ test('원시 호출은 docs/api.md의 주소와 메서드를 쓴다', async () =
   await review.startReview(4);
   await review.submitReview(4, {});
   await review.requestRevision(4, {});
-  await approval.approve(5, { expectedRevision: 2 }, key);
-  await approval.reject(5, { expectedRevision: 2, reason: 'r' }, key);
-  await approval.revoke(6, { reason: 'r' }, key);
+  await approval.approve(5, 2, key);
+  await approval.reject(5, 2, 'r', key);
+  await approval.revoke(6, 'r', key);
   await certificate.retryIssue(7);
-  await certificate.createShareLink(7, { expiresAt: null });
+  await certificate.createShareLink(7, null);
   await certificate.disableShareLink(8);
-  await history.getHistory(1, { versionId: 3 });
+  await history.getHistory(1, 2, 'approval');
   await notification.setRead(9);
 
   assert.deepEqual(api.sent.map(s => `${s.method} ${s.path}`), [
@@ -192,8 +192,9 @@ test('원시 호출은 docs/api.md의 주소와 메서드를 쓴다', async () =
     'POST /api/certificates/7/retry-issue',
     'POST /api/certificates/7/share-links',
     'POST /api/share-links/8/disable',
-    'GET /api/works/1/history?versionId=3',
+    'GET /api/works/1/history?versionNo=2&type=approval',
     'POST /api/notifications/9/read'
   ]);
-  for (const sent of api.sent.filter(s => /approve|reject|revoke/.test(s.path))) assert.equal(sent.options.headers['Idempotency-Key'], key);
+  for (const sent of api.sent.filter(s => /approve|reject|revoke/.test(s.path))) assert.equal(sent.options.idempotencyKey, key);
+  assert.deepEqual(api.sent.find(s => s.path.endsWith('/reject')).options.body, { expectedRevision: 2, reason: 'r' });
 });

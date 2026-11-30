@@ -24,6 +24,10 @@ public class CertificateRepository extends Repository<Certificate> {
         return impl.save(link);
     }
 
+    public ShareLink getLink(long linkId) {
+        return impl.getById(ShareLink.class, linkId);
+    }
+
     public ShareLink getLinkByTokenHash(String tokenHash) {
         return impl.getByCondition(ShareLink.class, Map.of("token_hash", tokenHash)).stream().findFirst().orElse(null);
     }

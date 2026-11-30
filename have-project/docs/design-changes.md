@@ -81,20 +81,25 @@ REST로 만들면 필요한데 v3 설계서에 없는 것입니다. 사용자 �
 | --- | --- | --- | --- | --- | --- |
 | 48 | 11/30 | `revision.version_id`(NOT NULL, UNIQUE, `work_version` 참조) 열과 `Revision.versionId`, `RevisionRepository.getByVersion(versionId)` | 수정 요청 · 반려를 받은 버전에서 수정 회차를 찾을 방법이 02 안에 없었음(REVISION → REVIEW → REVIEW_REQUEST는 03의 테이블). 열린 항목 14의 결정을 이것으로 바꿈 | DB 문서 6단계(REVISION), 클래스 v3 Revision | 미반영 |
 | 49 | 11/30 | `IReviewResult.getFeedbackItems(reviewId)`와 값 객체 `FeedbackPoint`(항목 ID · 대상 구간 · 내용) | 재제출(`isAllResolved`)이 보완 항목 목록을 03의 테이블을 읽지 않고 얻게 | 컴포넌트 표(IReviewResult), UC05 순서 다이어그램 | 미반영 |
-| 50 | 11/30 | `ConfirmedResult`에 `totalScore` · `maxScore` · `passScore` · `checkedCount` · `checklistCount`(없으면 null) | 승인 조건 문구에 실제 수치를 보여 주려고(C의 1단계 요청) | 클래스 v3(값 객체를 그린다면) | 미반영 |
+| 50 | 11/30 | (취소) 기반 커밋에서 `ConfirmedResult`에 수치 필드 5개를 더하려 했으나, 같은 날 C가 요약 문자열 `getSummary()`(57)로 먼저 구현해 그것을 씀 | 승인 조건 문구에 점수 · 체크리스트 수를 보여 주는 같은 목적 | 없음(57로 갈음) | — |
 | 51 | 11/30 | `StatusChange.isResubmission()`은 재제출로 생긴 버전의 모든 전이에서 참(구현은 A14) | 알림 옵서버가 "근거를 바꾼 재제출의 답변 제출"을 `RESUBMITTED`로 알림 | 패턴 문서 7장(StatusChange) | 미반영 |
 | 52 | 11/30 | 주소의 숫자 자리에 글자가 오면 400(`ApiExceptionHandler`) | 500으로 나가고 있었음 | 없음(구현) | — |
 | 53 | 11/30 | 확장 프로그램을 서버 방식으로: API 모듈 6개(`scripts/api/*-api.js`)와 `HaveServerState`(서버 응답으로 1.1.0 모양의 `state`를 만듦), `reload` · `runCommand`. 로컬 저장과 "역할 시연" 선택 제거, 로그인 필수 | 화면을 그리는 코드를 그대로 두고 데이터만 서버 것으로 바꾸는 방식이 가장 덜 고침 | 패키지 다이어그램 레벨 3(확장 프로그램), 구조유형 3절 | 미반영 |
 | 54 | 11/30 | `HaveApi.request`의 `headers`(`Idempotency-Key`만) · `binary` 옵션 | 승인 · 반려 · 철회의 멱등 키, PDF 내려받기(D의 1단계 요청) | 가이드라인 6.2 | 11/30 |
 | 55 | 11/30 | 2단계의 진행 방식 변경: 네 명 분담 대신 팀장 혼자 `main`에서 유스케이스 순서의 묶음 단위로 구현. 이력 조회 진입점(`HistoryController` · `HistoryService`)은 07 Audit에 둠 | 남은 기간에 서버와 화면을 함께 만들어 바로 확인하는 편이 빠름. 이력 데이터와 해시 계산이 07의 것 | 없음(진행 방식). 클래스 v3 아래 패널 ⑤(HistoryController의 위치) | 미반영 |
 
-### 1.5 2단계 구현에서 더한 것 (묶음 1 ~ 10)
+### 1.5 2단계 구현에서 더한 것 (묶음 1 ~ 10, C의 PR #6 포함)
 
-묶음을 끝낼 때마다 여기에 더합니다.
+묶음을 끝낼 때마다 여기에 더합니다. 57 ~ 61은 계획 변경 전에 C가 올린 2단계 작업(PR #6, 11/30 16:05 병합)입니다.
 
 | 번호 | 날짜 | 무엇을 추가 · 변경 | 이유 | 고쳐야 할 산출물 | 반영 |
 | --- | --- | --- | --- | --- | --- |
 | 56 | 11/30 | (결정) 등록 마법사의 임시 저장은 서버가 아니라 브라우저(`chrome.storage.local`)에 둠. 파일은 저장하지 않음 — 구현은 묶음 1 | 서버에 초안 주소가 없고 유스케이스를 늘리지 않음 | HCI 문서(등록 화면의 임시 저장) | 미반영 |
+| 57 | 11/30 | `ConfirmedResult.getSummary`로 승인 화면에 검토 요약을 전달 (C, PR #6) | 점수·기준·치명 오류·체크리스트 수치를 B의 확정 결과에서 읽음 | 컴포넌트 표(IReviewResult 반환형), 클래스 v3 | 미반영 |
+| 58 | 11/30 | `IAuthorization.getUser(userId)` 추가 (C, PR #6) | 권한 확인 후 감사 이벤트의 과거 행위자 이름을 조회 | 컴포넌트 표(IAuthorization), 클래스 v3 | 미반영 |
+| 59 | 11/30 | 공유 링크 생성 응답의 QR을 PNG data URL로 반환(라이브러리 `com.google.zxing:core`) (C, PR #6) | 링크 생성 직후 다운로드 지원(별도 저장 없음) | UC07 순서 다이어그램, 컴포넌트 표 | 미반영 |
+| 60 | 11/30 | 반려 · 승인 철회 · 발급 재시도 · 공유 링크 중지 · 이력 조회(`HistoryController` · `HistoryService`, 07 Audit) 진입점 구현 (C, PR #6) | 2단계 주소(`docs/api.md` 6.3 · 6.4 · 7.2 · 7.4 · 9.1 ~ 9.3) | 클래스 v3 아래 패널 ⑤(HistoryController) | 미반영 |
+| 61 | 11/30 | 확장 프로그램의 최종 승인 · 증명서 · 이력 화면을 서버에서 직접 그리는 `screens/c-remote.js` (C, PR #6). 로그인하면 그 주소들을 이 파일이 그림 | 1.1.0 화면 대신 서버 응답을 바로 보여 주는 화면으로 먼저 연결함 | HCI 문서(최종 승인 · 증명서 · 이력 화면) | 미반영 |
 
 
 ## 2. 설계서에 답이 없던 것 (열린 항목) — 모두 결정

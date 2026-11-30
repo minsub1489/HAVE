@@ -25,9 +25,9 @@ HAVE(AI 협업 결과물 인간 승인 증명 시스템)의 실제 제품입니�
 5. **상태 변경은 `IWorkVersion.setWorkStatus`로만** 하고, 다른 서브시스템의 테이블은 직접 읽지 않고 인터페이스로 얻습니다(1단계 문서 4.8 · 5.3).
 6. **커밋하기 전에** `gradlew test`와 `node --test have-chrome-extension/tests/*.test.js have-server/src/test/js/*.test.js`가 모두 통과해야 합니다.
 7. **화면 확인은 사용자가 Chrome에서 합니다.** 화면을 고친 묶음은 서버를 백그라운드로 띄우고(`bootRun`은 끝나지 않는 명령) `node tools/demo-seed.mjs`로 시연 데이터를 만든 뒤, 그 묶음의 "화면 확인" 항목을 사용자에게 알려 주고 결과를 기다립니다. 확인하지 못한 것은 확인했다고 말하지 않습니다.
-8. **git**: 사용자가 화면 확인을 마친 뒤 `docs/phase2/진행기록.md`를 고치고 `main`에 커밋 · 푸시합니다. 메시지는 `묶음 N: …`. `git push --force`, `git reset --hard`, 기록을 지우는 명령은 쓰지 않습니다. 태그는 사용자가 말할 때만(가이드라인 결정 13). `.env` · `.have-data/` · 서명 키 · 업로드 파일 · `.claude/settings.local.json`은 커밋하지 않습니다.
+8. **git**: 사용자가 화면 확인을 마친 뒤 `docs/phase2/진행기록.md`를 고치고 `main`에 커밋합니다. 푸시 전에 `git pull --no-rebase origin main`으로 원격 변경을 받고(팀원이 올린 커밋이 있을 수 있음), 받은 것이 있으면 테스트를 다시 돌린 뒤 푸시합니다. 충돌이 나면 사용자에게 무엇이 부딪혔는지 알리고 정리합니다. 메시지는 `묶음 N: …`. `git push --force`, `git reset --hard`, 기록을 지우는 명령은 쓰지 않습니다. 태그는 사용자가 말할 때만(가이드라인 결정 13). `.env` · `.have-data/` · 서명 키 · 업로드 파일 · `.claude/settings.local.json`은 커밋하지 않습니다.
 
-코드 주석과 설계 문서의 "담당 A ~ D", 항목 번호(A14 · B13 …)는 서브시스템과 일의 이름표로 남아 있습니다. 누가 하는지를 뜻하지 않습니다.
+코드 주석과 설계 문서의 "담당 A ~ D", 항목 번호(A14 · B13 …)는 서브시스템과 일의 이름표로 남아 있습니다. 누가 하는지를 뜻하지 않습니다. 최종 승인 · 증명서 · 이력 화면은 C가 올린 `have-chrome-extension/scripts/screens/c-remote.js`가 그립니다(가이드라인 1.8 · 결정 17).
 
 ### 1단계 규칙 (11/30 18시까지) — 끝남, 참고용
 

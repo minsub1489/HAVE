@@ -157,7 +157,11 @@
     return plain ? plain[1].trim() : '';
   }
 
-  async function request(method, path, { body, form, headers: extraHeaders, binary = false } = {}, expectedToken) {
+  /**
+   * 옵션: body(JSON) · form(multipart) · headers(추가 헤더, Idempotency-Key만) · binary(true면 { blob, fileName })
+   *       · idempotencyKey(UUID, POST만 — 헤더로 보냄) · responseType('blob'이면 Blob 그대로). 뒤의 둘은 C(PR #6)의 화면이 쓴다.
+   */
+  async function request(method, path, { body, form, headers: extraHeaders, binary = false, idempotencyKey, responseType } = {}, expectedToken) {
     const url = getApiUrl(path);
     if (typeof method !== 'string' || !method) {
       throw new HaveApiError(0, 'INVALID_REQUEST', '요청 메서드를 확인해 주세요.');
@@ -167,6 +171,13 @@
     const headers = new Headers({ Accept: binary ? 'application/pdf, application/octet-stream, application/json' : 'application/json' });
     setExtraHeaders(headers, extraHeaders);
     const requestBody = getRequestBody(body, form, headers);
+    if (idempotencyKey !== undefined) {
+      if (verb !== 'POST' || typeof idempotencyKey !== 'string'
+          || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+        throw new HaveApiError(0, 'INVALID_REQUEST', '요청 키를 확인해 주세요.');
+      }
+      headers.set('Idempotency-Key', idempotencyKey);
+    }
     let session;
     try {
       session = publicRequest ? null : await sessions.getSession();
@@ -192,6 +203,7 @@
         throw new HaveApiError(response.status, 'INVALID_RESPONSE', '서버 응답을 읽을 수 없어요.');
       }
     }
+    if (response.ok && responseType === 'blob') return response.blob();
 
     let payload = null;
     try {

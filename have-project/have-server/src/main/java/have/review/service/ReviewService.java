@@ -189,6 +189,29 @@ public class ReviewService implements IReviewResult {
     /** 그 버전의 확정된 검토 결과(가장 최근 요청의 끝난 검토). 없으면 null. 04가 승인 조건을 볼 때 쓴다. */
     @Override
     public ConfirmedResult getConfirmedResult(long versionId) {
+        ConfirmedResult result = getStoredResult(versionId);
+        if (result == null) {
+            return null;
+        }
+        ReviewRequest request = reviews.getById(result.getRequestId());
+        RiskAssessment risk = reviews.getRisk(versionId, request.getAssessmentSeq());
+        if (risk == null) {
+            return result;
+        }
+        GateStrategy strategy = query.getPolicy(risk.getPolicyVersion()).selectFor(risk);
+        List<Evaluation> evaluations = getStoredEvaluations(request.getRequestId());
+        int score = evaluations.stream().filter(java.util.Objects::nonNull).mapToInt(Evaluation::getScore).sum();
+        boolean critical = evaluations.stream().anyMatch(item -> item != null && item.isCritical());
+        Map<Long, Boolean> checked = getStoredChecks(result.getReviewId());
+        List<ChecklistItem> required = reviews.getChecklistItems().stream().filter(ChecklistItem::isRequired).toList();
+        long done = required.stream().filter(item -> checked.getOrDefault(item.getItemId(), false)).count();
+        String summary = "%d/%d점 (기준 %d점) · 치명 오류 %s · 체크리스트 %d/%d".formatted(
+                score, strategy.getMaxScore(), strategy.getMinScore(), critical ? "있음" : "없음", done, required.size());
+        return new ConfirmedResult(result.getReviewId(), result.getRequestId(), result.getVersionId(),
+                result.getReviewerId(), result.getDecision(), result.getReviewDigest(), summary);
+    }
+
+    private ConfirmedResult getStoredResult(long versionId) {
         ReviewRequest request = reviews.getLatestRequest(versionId);
         if (request == null) {
             return null;
@@ -208,21 +231,14 @@ public class ReviewService implements IReviewResult {
      */
     @Override
     public boolean isPassed(long versionId) {
-        ConfirmedResult result = getConfirmedResult(versionId);
+        ConfirmedResult result = getStoredResult(versionId);
         if (result == null || result.getDecision() != ReviewDecision.PASS) {
             return false;
         }
         ReviewRequest request = reviews.getById(result.getRequestId());
         RiskAssessment risk = reviews.getRisk(versionId, request.getAssessmentSeq());
-        List<Evaluation> evaluations = new ArrayList<>();
-        for (Challenge challenge : reviews.getChallenges(request.getRequestId())) {
-            ChallengeResponse response = reviews.getResponse(challenge.getChallengeId());
-            evaluations.add(response == null ? null : reviews.getEvaluation(response.getResponseId()));
-        }
-        Map<Long, Boolean> checked = new HashMap<>();
-        for (ReviewCheck check : reviews.getChecks(result.getReviewId())) {
-            checked.put(check.getItemId(), check.isChecked());
-        }
+        List<Evaluation> evaluations = getStoredEvaluations(request.getRequestId());
+        Map<Long, Boolean> checked = getStoredChecks(result.getReviewId());
         boolean isAllChecked = reviews.getChecklistItems().stream()
                 .allMatch(item -> !item.isRequired() || checked.getOrDefault(item.getItemId(), false));
         return risk != null && query.getPolicy(risk.getPolicyVersion()).judge(risk, evaluations) && isAllChecked
@@ -235,6 +251,23 @@ public class ReviewService implements IReviewResult {
         return reviews.getFeedbackItems(reviewId).stream()
                 .map(item -> new FeedbackPoint(item.getFeedbackItemId(), item.getTargetSection(), item.getContent()))
                 .toList();
+    }
+
+    private List<Evaluation> getStoredEvaluations(long requestId) {
+        List<Evaluation> evaluations = new ArrayList<>();
+        for (Challenge challenge : reviews.getChallenges(requestId)) {
+            ChallengeResponse response = reviews.getResponse(challenge.getChallengeId());
+            evaluations.add(response == null ? null : reviews.getEvaluation(response.getResponseId()));
+        }
+        return evaluations;
+    }
+
+    private Map<Long, Boolean> getStoredChecks(long reviewId) {
+        Map<Long, Boolean> checks = new HashMap<>();
+        for (ReviewCheck check : reviews.getChecks(reviewId)) {
+            checks.put(check.getItemId(), check.isChecked());
+        }
+        return checks;
     }
 
     /** 지정 검토자가 아니거나 작성자 본인이면 403. */

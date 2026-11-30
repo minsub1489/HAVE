@@ -2,7 +2,6 @@ package have.support;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -78,7 +77,8 @@ class DemoFlowTest {
 
         // 통과한 검토에는 보완 항목이 없다. 수정 요청(B13)이 생기면 항목이 나온다.
         assertTrue(reviewResult.getFeedbackItems(result.getReviewId()).isEmpty());
-        assertNull(result.getTotalScore());
+        // 승인 조건 문구에 붙는 점수 · 체크리스트 요약(C, PR #6)
+        assertTrue(result.getSummary().contains("체크리스트"));
 
         List<FeedbackPoint> none = reviewResult.getFeedbackItems(999_999L);
         assertTrue(none.isEmpty());
