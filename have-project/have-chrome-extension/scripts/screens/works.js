@@ -145,7 +145,7 @@ function showOverview(work) {
 // ── 이벤트 처리 등록 (app.js의 addAction · addHandler) ──
 addAction('clear-filter', async (button, work, action) => { query = ''; filter = 'all'; render(); $('#search')?.focus(); });
 addAction('new-version', async (button, work, action) => {
-  if (state.draft && !(await confirmDialog('임시 저장한 작업이 있어요', '새 버전을 작성해도 임시 저장한 작업은 그대로 남아요.', '새 버전 작성'))) return;
+  if (state.draft && !state.draft.saved?.workId && !(await confirmDialog('임시 저장한 작업이 있어요', '새 버전을 작성해도 임시 저장한 작업은 그대로 남아요.', '새 버전 작성'))) return;
   await go(getRegisterRoute(work));
 });
 addAction(['view-file', 'download-file', 'copy-hash'], async (button, work, action) => {

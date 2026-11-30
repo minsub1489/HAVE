@@ -325,6 +325,24 @@ const SCENARIOS = {
     checkEqual('파일을 되돌리면 검토를 시작할 수 있다', [again.status, again.body.halted], [200, false]);
   }],
 
+  // S7 승인 → 철회 → 새 버전 (묶음 6)
+  S7: ['승인 철회 → 새 버전', async () => {
+    const work = await createApproved('점검 S7');
+    await getIssued(work.certificateId);
+    const link = await call('author', 'POST', `/api/certificates/${work.certificateId}/share-links`, { body: { expiresAt: null } });
+    const revoke = (role, reason, key = randomUUID()) => send(role, 'POST', `/api/approvals/${work.approvalId}/revoke`, { body: { reason }, headers: { 'Idempotency-Key': key } });
+    checkRejected('승인한 사람만 철회할 수 있다(403)', await revoke('author', '사유'), 403, '이 버전을 승인한 최종 승인자만 철회할 수 있어요.');
+    checkRejected('철회 사유가 없으면 400', await revoke('approver', ' '), 400, '철회 사유를 2,000자 이내로 입력해 주세요.');
+    const key = randomUUID(), revoked = await revoke('approver', '원본 데이터의 오류가 확인됐어요.', key);
+    checkEqual('철회하면 효력이 REVOKED', [revoked.status, revoked.body.effect], [200, 'REVOKED']);
+    checkEqual('같은 키는 기존 결과, 다른 키는 409', [(await revoke('approver', '원본 데이터의 오류가 확인됐어요.', key)).status, (await revoke('approver', '또')).status], [200, 409]);
+    checkEqual('작업 상태는 승인 완료 그대로', (await call('author', 'GET', `/api/works/${work.workId}`)).versions[0].status, 'APPROVED');
+    check('작성자 · 검토자에게 철회 알림', (await Promise.all(['author', 'reviewer'].map(role => call(role, 'GET', '/api/notifications')))).every(list => list.some(n => n.type === 'APPROVAL_REVOKED' && n.versionId === work.versionId)));
+    const v2 = await send('author', 'POST', `/api/works/${work.workId}/versions`, getUpload(createPdf(), { changeReason: '원본 데이터를 고쳤어요.' }));
+    checkEqual('철회 뒤 새 버전을 등록한다', [v2.status, v2.body.versionNo], [201, 2]);
+    checkEqual('공개 검증: 승인 철회 · 후속 버전 있음 · 서명 통과 · 파일 일치가 함께 보인다', await verify({ token: link.token, fileHash: getSha256(work.pdf) }).then(r => [r.body.effect, r.body.isLatest, r.body.latestVersionNo, r.body.signature, r.body.file]), ['REVOKED', false, 2, 'PASS', 'MATCH']);
+  }],
+
   // S8 공유 링크 두 개 중 하나 중지 (묶음 4)
   S8: ['공유 링크 중지', async () => {
     const work = await createApproved('점검 S8');
