@@ -109,9 +109,20 @@ async function createPassed(title) {
 async function createApproved(title) {
   const work = await createPassed(title);
   const approvalCase = await call('approver', 'GET', `/api/versions/${work.versionId}/approval-case`);
-  await call('approver', 'POST', `/api/approval-cases/${approvalCase.caseId}/approve`, { body: { expectedRevision: approvalCase.revision }, headers: { 'Idempotency-Key': randomUUID() } });
-  return work;
+  const approved = await call('approver', 'POST', `/api/approval-cases/${approvalCase.caseId}/approve`, { body: { expectedRevision: approvalCase.revision }, headers: { 'Idempotency-Key': randomUUID() } });
+  return { ...work, approvalId: approved.approval.approvalId, certificateId: approved.certificateId };
 }
+
+/** 서명 작업자가 발급을 끝낼 때까지 기다린 증명서 */
+async function getIssued(certificateId) {
+  for (let i = 0; i < 30; i++) {
+    const certificate = await call('author', 'GET', `/api/certificates/${certificateId}`);
+    if (certificate.signingState !== 'PENDING') return certificate;
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  throw new Error('증명서가 발급되지 않았어요(15초).');
+}
+const verify = body => send(null, 'POST', '/api/public/verifications', { body });
 
 // ── 시나리오 ──────────────────────────────────────────────────
 const SCENARIOS = {
@@ -172,6 +183,25 @@ const SCENARIOS = {
     checkEqual('검토를 임시 저장해도 검토 중', [draft.status, draft.body.review.memo, await getStatus()], [200, '쓰는 중', 'IN_REVIEW']);
     const passed = await send('reviewer', 'POST', `${requestPath}/review/submit`, { body: review });
     checkEqual('검토를 통과하면 승인 대기', [passed.status, passed.body.review.feedback.decision, await getStatus()], [200, 'PASS', 'APPROVAL_PENDING']);
+
+    // 최종 승인 → 발급 → 공유 → 공개 검증 (묶음 4)
+    const item = await call('approver', 'GET', `/api/versions/${versionId}/approval-case`);
+    checkEqual('승인 조건 다섯 가지를 모두 충족한다', [item.state, item.conditions.length, item.conditions.every(c => c.ok)], ['PENDING', 5, true]);
+    check('검토 조건에 점수 · 기준 · 체크리스트가 보인다', item.conditions.find(c => c.key === 'review').label.includes('4/4점 (기준 3점)'));
+    const approved = await send('approver', 'POST', `/api/approval-cases/${item.caseId}/approve`, { body: { expectedRevision: item.revision }, headers: { 'Idempotency-Key': randomUUID() } });
+    checkEqual('최종 승인하면 승인 완료, 증명서 발급이 요청된다', [approved.status, approved.body.state, approved.body.approval.effect, await getStatus()], [200, 'APPROVED', 'VALID', 'APPROVED']);
+    const certificate = await getIssued(approved.body.certificateId);
+    checkEqual('서명 작업자가 증명서를 발급한다', [certificate.signingState, certificate.effect, certificate.isLatest, certificate.fileHash], ['READY', 'VALID', true, hash]);
+    checkEqual('작성자에게 승인 · 발급 알림', (await call('author', 'GET', '/api/notifications')).filter(n => n.versionId === versionId && ['APPROVED', 'CERTIFICATE_ISSUED'].includes(n.type)).length, 2);
+    const link = await send('author', 'POST', `/api/certificates/${certificate.certificateId}/share-links`, { body: { expiresAt: new Date(Date.now() + 7 * 86400000).toISOString() } });
+    checkEqual('공유 링크 201, 주소의 # 뒤에 토큰', [link.status, link.body.url.endsWith('/verify/index.html#' + link.body.token), link.body.qrCode?.startsWith('data:image/png')], [201, true, true]);
+    const page = await fetch(link.body.url.split('#')[0]);
+    check('공개 검증 페이지가 열린다', page.ok && (await page.text()).includes('HAVE'));
+    const verified = await verify({ token: link.body.token });
+    checkEqual('로그인 없이 공개 검증: 승인 유효 · 최신 · 서명 통과 · 파일 미확인', [verified.status, verified.body.effect, verified.body.isLatest, verified.body.signature, verified.body.file], [200, 'VALID', true, 'PASS', 'NOT_CHECKED']);
+    checkEqual('원본 파일이면 파일 일치', (await verify({ token: link.body.token, fileHash: hash })).body.file, 'MATCH');
+    checkEqual('다른 파일이면 파일 불일치, 서명과 효력은 그대로', await verify({ token: link.body.token, fileHash: '0'.repeat(64) }).then(r => [r.body.file, r.body.signature, r.body.effect]), ['DIFFERENT', 'PASS', 'VALID']);
+    checkEqual('증명서 번호로도 검증된다(제목 · 승인자는 주지 않음)', await verify({ serial: certificate.serial.toLowerCase() }).then(r => [r.status, r.body.signature, r.body.title, r.body.approver]), [200, 'PASS', null, null]);
   }],
 
   // S5 요청 취소 (묶음 2)
@@ -219,7 +249,33 @@ const SCENARIOS = {
     checkEqual('파일을 되돌리면 검토를 시작할 수 있다', [again.status, again.body.halted], [200, false]);
   }],
 
-  // S10 권한과 중복 요청 — 묶음 3: 검토 (승인은 묶음 4에서 더한다)
+  // S8 공유 링크 두 개 중 하나 중지 (묶음 4)
+  S8: ['공유 링크 중지', async () => {
+    const work = await createApproved('점검 S8');
+    await getIssued(work.certificateId);
+    const createLink = expiresAt => send('author', 'POST', `/api/certificates/${work.certificateId}/share-links`, { body: { expiresAt } });
+    const first = (await createLink(null)).body, second = (await createLink(null)).body;
+    checkRejected('지난 만료 시각으로는 만들 수 없다(400)', await createLink(new Date(Date.now() - 1000).toISOString()), 400, '공유 링크 만료 시각은 현재보다 뒤여야 해요.');
+    const disabled = await send('author', 'POST', `/api/share-links/${first.linkId}/disable`);
+    checkEqual('한 링크를 중지한다', [disabled.status, disabled.body.state], [200, 'DISABLED']);
+    checkRejected('중지한 링크는 대상을 찾을 수 없다(404)', await verify({ token: first.token }), 404, '승인 기록을 찾을 수 없어요');
+    checkEqual('다른 링크와 승인 효력은 그대로다', await verify({ token: second.token }).then(r => [r.status, r.body.effect]), [200, 'VALID']);
+    checkRejected('두 번 중지하면 409', await send('author', 'POST', `/api/share-links/${first.linkId}/disable`), 409, '이미 중지했거나 없는 링크예요.');
+    checkRejected('모르는 토큰도 같은 404', await verify({ token: 'f'.repeat(32) }), 404, '승인 기록을 찾을 수 없어요');
+    const short = (await createLink(new Date(Date.now() + 1500).toISOString())).body;
+    checkEqual('만료 전에는 열린다', (await verify({ token: short.token })).status, 200);
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    checkRejected('만료된 링크도 같은 404', await verify({ token: short.token }), 404, '승인 기록을 찾을 수 없어요');
+  }],
+
+  // S9 발급 실패 → 재시도 — 떠 있는 서버에서는 서명을 실패시킬 수 없어 서버 테스트(IssueRetryFlowTest)에서 본다. 여기서는 거절만 확인한다 (묶음 4)
+  S9: ['발급 재시도의 거절 (실패 → 재시도는 IssueRetryFlowTest)', async () => {
+    const work = await createApproved('점검 S9');
+    await getIssued(work.certificateId);
+    checkRejected('발급된 증명서는 재시도할 수 없다(409)', await send('author', 'POST', `/api/certificates/${work.certificateId}/retry-issue`), 409, '발급에 실패한 증명서만 다시 시도할 수 있어요.');
+  }],
+
+  // S10 권한과 중복 요청 — 묶음 3: 검토, 묶음 4: 승인
   S10: ['권한과 중복 요청', async () => {
     const work = await createAnswered('점검 S10');
     const base = `/api/review-requests/${work.requestId}/review`;
@@ -230,6 +286,21 @@ const SCENARIOS = {
     checkRejected('토큰이 없으면 401', await send(null, 'GET', `/api/works/${work.workId}`), 401, '로그인이 필요해요.');
     await call('reviewer', 'POST', `${base}/start`);
     checkRejected('검토 시작을 두 번 하면 409', await send('reviewer', 'POST', `${base}/start`), 409, '검토를 시작할 수 있는 상태가 아니에요.');
+
+    const passed = await createPassed('점검 S10 승인');
+    const item = await call('approver', 'GET', `/api/versions/${passed.versionId}/approval-case`);
+    const approve = (role, key, expectedRevision = item.revision) => send(role, 'POST', `/api/approval-cases/${item.caseId}/approve`, { body: { expectedRevision }, headers: key ? { 'Idempotency-Key': key } : {} });
+    const key = randomUUID();
+    checkEqual('작성자는 자기 작업을 승인할 수 없다(403)', (await approve('author', key)).status, 403);
+    checkEqual('검토자는 자기가 검토한 작업을 승인할 수 없다(403)', (await approve('reviewer', key)).status, 403);
+    checkEqual('구성원이 아니면 승인할 수 없다(403)', (await approve('outsider', key)).status, 403);
+    checkRejected('멱등 키가 없으면 400', await approve('approver', null), 400, 'Idempotency-Key 헤더에 UUID를 넣어 주세요.');
+    checkRejected('잠금 번호가 다르면 409', await approve('approver', key, item.revision - 1), 409, '다른 창에서 이 버전이 바뀌었어요. 다시 열어 주세요.');
+    const first = await approve('approver', key), again = await approve('approver', key);
+    checkEqual('같은 멱등 키로 다시 오면 기존 결과', [first.status, again.status, again.body.approval.approvalId === first.body.approval.approvalId], [200, 200, true]);
+    checkEqual('다른 키로 다시 승인하면 409', (await approve('approver', randomUUID())).status, 409);
+    checkEqual('이력에 승인은 한 번뿐', (await call('author', 'GET', `/api/works/${passed.workId}/history?type=approval`)).filter(e => e.action === 'APPROVE').length, 1);
+    checkRejected('구성원이 아니면 증명서를 볼 수 없다(403)', await send('outsider', 'GET', `/api/certificates/${first.body.certificateId}`), 403, '이 작업의 구성원만 증명서를 볼 수 있어요.');
   }],
 
   // S11 입력 오류 — 묶음 1: 등록에서 나는 것 (답변 · 점수는 묶음 2 · 3에서 더한다)

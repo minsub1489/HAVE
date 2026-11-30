@@ -39,7 +39,6 @@ let reviewerActor = '', approverActor = '', notifUser = '', roleSubmitting = fal
 let commandError = null;   // 마지막 runCommand의 오류(HaveApiError). 성공하면 null
 let reviewDraft = null, revisionDraft = null, requestDraft = null;
 const conditionsCache = new Map(), chainCache = new Map();
-let verifyView = null, verifiedRoutes = new Set();
 
 const getTimeText = value => value ? new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Seoul' }).format(new Date(value)).replace(/\. /g, '.').replace(/\.$/, '') + ' KST' : '';
 const getChangedAt = work => work.events.at(-1)?.at || M.getLatestVersion(work).createdAt;
@@ -141,8 +140,7 @@ function showRoute(focus) {
   if (route === '#login') {
     if (!focus && $('#login-form')) return;
     $('#app').innerHTML = showLogin();
-  } else if (route.startsWith('#verify/')) $('#app').innerHTML = showVerify(parts[1]);
-  else if (isCServerRoute(route)) $('#app').innerHTML = showCServerRoute(route, focus);
+  } else if (isCServerRoute(route)) $('#app').innerHTML = showCServerRoute(route, focus);
   else if (isEditorRoute(route)) $('#app').innerHTML = showShell(showEditor(), '작업 등록');
   else if (route === '#certificates') $('#app').innerHTML = showShell(showCertificates(), '승인 증명서');
   else if (route === '#notifications') $('#app').innerHTML = showShell(showNotifications(), '알림');
@@ -181,7 +179,7 @@ async function go(hash, skipGuard = false) {
   if (dirty && !skipGuard && !(await confirmDialog('저장하지 않은 내용이 있어요', '이동하면 마지막 저장 이후의 입력은 사라져요. 계속 이동할까요?'))) return;
   dirty = false; storageError = ''; savedAt = ''; compareRequest++; comparison = null; conflictSnapshot = null; editorErrors = {};
   if (hash !== route || !isEditorRoute(hash)) { editor = null; editorStep = 0; }
-  answerDraft = null; questionIndex = 0; reviewDraft = null; revisionDraft = null; requestDraft = null; verifyView = null;
+  answerDraft = null; questionIndex = 0; reviewDraft = null; revisionDraft = null; requestDraft = null;
   route = hash;
   if (hash === '#attention') filter = 'attention'; else if (hash === '#works') filter = 'all';
   history.pushState(null, '', hash);

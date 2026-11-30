@@ -78,7 +78,7 @@
 
   // ── 감사 이력 행위 (UC09) ─────────────────────────────────────
   const ACTIONS = Object.freeze({
-    CREATE_WORK: ['작업 생성', 'work'], UPLOAD_VERSION: ['결과물 등록', 'work'], ASSESS_RISK: ['위험 분석', 'work'],
+    CREATE_WORK: ['작업 생성', 'work'], ADD_CONTRIBUTION: ['기여 기록 추가', 'work'], UPLOAD_VERSION: ['결과물 등록', 'work'], ASSESS_RISK: ['위험 분석', 'work'],
     REQUEST_REVIEW: ['검토 요청', 'work'], CANCEL_REQUEST: ['검토 요청 취소', 'work'], SUBMIT_ANSWERS: ['이해 확인 답변 제출', 'work'],
     START_REVIEW: ['검토 시작 (파일 해시 일치)', 'review'], HALT_REVIEW: ['검토 중지 (파일 해시 불일치)', 'review'],
     PASS_REVIEW: ['검토 통과', 'review'], REQUEST_REVISION: ['수정 요청', 'review'], RESUBMIT: ['수정본 재제출', 'work'],

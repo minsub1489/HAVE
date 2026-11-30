@@ -1,4 +1,5 @@
-/* HAVE — 서버에 연결된 최종 승인, 증명서, 이력 화면. */
+/* HAVE — 서버에 연결된 최종 승인, 증명서, 이력 화면.
+   묶음 4(1130): 제목 · 작업 요약 · 탭을 다른 작업 화면(app.js의 showRoute)과 같게 맞춤 */
 'use strict';
 
 let cPage = null;
@@ -30,20 +31,25 @@ function showCServerRoute(hash, focus) {
   } else {
     content = showCPageData(cPage);
   }
-  const title = getCPageTitle(hash);
-  const menu = [
-    showLink('#approval-queue', '최종 승인', 'btn'),
-    showLink('#certificates', '증명서 목록', 'btn'),
-    showLink('#work-history', '작업 이력', 'btn')
-  ].join('');
-  return showShell(showHeading(title, cPage.data?.work?.title || '서버에 저장된 작업을 확인하세요.',
-    '<div class="row wrap">' + menu + '</div>') + content, title);
+  return showShell(showCHeading(hash) + content, getCPageTitle(hash));
 }
 
 function getCPageTitle(hash) {
-  if (hash === '#approval-queue' || hash.split('/')[2] === 'approval') return '최종 승인';
-  if (hash === '#certificates' || hash.split('/')[2] === 'certificate') return '승인 증명서';
-  return '버전 · 이력';
+  if (hash === '#approval-queue') return '승인할 작업';
+  if (hash === '#certificates') return '승인 증명서';
+  return { approval: '최종 승인', certificate: '증명서' }[hash.split('/')[2]] || '버전 · 이력';
+}
+
+/** 화면 위쪽: 목록이면 제목, 작업이면 제목 · 작업 요약 · 탭 */
+function showCHeading(hash) {
+  const title = getCPageTitle(hash), [, workId, section] = hash.split('/');
+  if (hash === '#approval-queue') return showHeading(title, getCurrentUser() + ' 님에게 온 작업이에요.');
+  if (hash === '#certificates') return showHeading(title, '어떤 파일 버전이 승인됐는지, 지금도 유효한지 확인하세요.', '', 'APPROVAL RECORDS');
+  if (!section) return showHeading(title, '작업을 골라 버전별 기록과 활동 이력을 확인하세요.');
+  const work = M.getWork(state, workId);
+  const back = section === 'approval' ? showLink('#approval-queue', '대기 목록', 'btn') : showLink('#works', '목록으로', 'btn');
+  return showHeading(title, work?.title || cPage.data?.work?.title || '', back)
+    + (work ? showContext(work) + (section === 'approval' ? '' : showDetailTabs(work, section)) : '');
 }
 
 async function readCPage(page, focus = false) {
@@ -104,22 +110,27 @@ async function getCPageData(page) {
 function showCPageData(page) {
   const { hash, data } = page;
   if (data.works) return showCWorkList(hash, data.works);
-  const links = [
-    showLink('#work/' + data.work.workId + '/approval', '최종 승인', 'btn'),
-    showLink('#work/' + data.work.workId + '/certificate', '증명서', 'btn'),
-    showLink('#work/' + data.work.workId + '/history', '버전 · 이력', 'btn')
-  ].join('');
   const section = hash.split('/')[2];
-  const body = section === 'approval' ? showCApproval(data)
+  return section === 'approval' ? showCApproval(data)
     : section === 'certificate' ? showCCertificate(data) : showCHistory(page);
-  return '<div class="row wrap space-top">' + links + '</div><div class="space-top">' + body + '</div>';
 }
 
 function showCWorkList(hash, works) {
   const section = hash === '#approval-queue' ? 'approval' : hash === '#certificates' ? 'certificate' : 'history';
+  if (section === 'approval') {
+    // 1.1.0처럼 결정할 작업과 이미 승인한 버전을 나눈다
+    const pending = showCWorkRows('approval', works, v => v.status === 'APPROVAL_PENDING'), done = showCWorkRows('approval', works, v => v.status === 'APPROVED');
+    return (pending || '<section class="panel empty">' + showIcon('check') + '<h2>승인할 작업이 없어요</h2><p>' + escapeHtml(getCurrentUser()) + '에게 배정된 작업이 생기면 이곳에 나타나요.</p></section>')
+      + (done ? '<h2 class="space-top">내가 승인한 버전 <span class="small muted">승인 철회</span></h2>' + done : '');
+  }
+  return showCWorkRows(section, works, section === 'certificate' ? v => v.status === 'APPROVED' : null)
+    || '<section class="panel"><p class="panel-body muted">해당하는 작업이 없어요.</p></section>';
+}
+
+/** 목록의 줄. match가 null이면 작업마다 한 줄, 아니면 맞는 버전마다 한 줄 */
+function showCWorkRows(section, works, match) {
   const rows = works.flatMap(work => {
-    const versions = section === 'history' ? [null] : work.versions.filter(v => section === 'certificate'
-      ? v.status === 'APPROVED' : v.status === 'APPROVAL_PENDING' || v.status === 'APPROVED');
+    const versions = match ? work.versions.filter(match) : [null];
     return versions.map(version => {
       const url = '#work/' + work.workId + '/' + section + (version ? '/' + version.versionNo : '');
       const badges = version ? showBadge('v' + version.versionNo) + showStatusBadge(version) : '';
@@ -127,7 +138,7 @@ function showCWorkList(hash, works) {
         + '</strong>' + badges + '</div>' + showLink(url, '보기' + showIcon('arrow'), 'btn') + '</div>';
     });
   });
-  return '<section class="panel">' + (rows.length ? rows.join('') : '<p class="panel-body muted">해당하는 작업이 없어요.</p>') + '</section>';
+  return rows.length ? '<section class="panel">' + rows.join('') + '</section>' : '';
 }
 
 function showCApproval({ work, version, approvalCase: item }) {
@@ -259,6 +270,7 @@ async function runCCommand(operation, message) {
     roleSubmitting = false;
   }
   if (page === cPage && route === page.hash && page.user === serverUser) {
+    await reload();   // 메뉴의 건수와 작업 요약도 새로 그린다
     await readCPage(page);
     if (page === cPage && route === page.hash && page.user === serverUser) {
       if (message) showToast(message);

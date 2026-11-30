@@ -66,7 +66,6 @@ function getLoginError(error) {
 }
 
 async function restoreLogin() {
-  if (route.startsWith('#verify/')) return;
   try {
     serverUser = await HaveAuthApi.getCurrentUser();
     if (!serverUser) showLoginRoute('', false);
