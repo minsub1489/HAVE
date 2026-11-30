@@ -854,7 +854,7 @@
 - **`token`과 `url`은 이 응답에서 한 번만 줍니다.** 서버에는 토큰의 SHA-256(`token_hash`)만 남습니다.
 - 토큰은 주소의 `#` 뒤에 둡니다. `#` 뒤는 서버로 전송되지 않아 접속 기록에 남지 않습니다. 주소에 `index.html`을 적는 이유는 스프링이 `/verify/`만으로는 그 폴더의 `index.html`을 내려 주지 않기 때문입니다.
 - 발급이 끝나지 않았으면 409 "발급이 끝난 증명서만 공유할 수 있어요." `SHARE_LINK_CREATED` 이력.
-- QR(P2)은 이 응답에 `qrCode`를 더해 주고 저장하지 않습니다.
+- `qrCode`는 공유 URL을 담은 PNG data URL입니다. QR을 생성할 수 없으면 `null`이며, 공유 링크는 그대로 사용할 수 있습니다. QR 이미지는 저장하지 않습니다.
 
 ### 7.4 공유 링크 중지 — `POST /api/share-links/{linkId}/disable` · ICertificateAPI.disableShareLink · 2단계
 

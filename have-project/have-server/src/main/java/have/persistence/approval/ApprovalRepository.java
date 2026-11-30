@@ -38,6 +38,15 @@ public class ApprovalRepository extends Repository<ApprovalCase> {
         return impl.getByCondition(Approval.class, Map.of("case_id", caseId)).stream().findFirst().orElse(null);
     }
 
+    public Revocation saveRevocation(Revocation revocation) {
+        return impl.save(revocation);
+    }
+
+    public Revocation getRevocationByKey(String key) {
+        return impl.getByCondition(Revocation.class, Map.of("request_key", key))
+                .stream().findFirst().orElse(null);
+    }
+
     public Revocation getRevocation(long approvalId) {
         return impl.getByCondition(Revocation.class, Map.of("approval_id", approvalId))
                 .stream().findFirst().orElse(null);

@@ -52,11 +52,12 @@ public class VerificationService {
         boolean signed = signingKeys.verify(certificate.getKeyId(), certificate.getImmutablePayload(),
                 certificate.getSignature());
         CertificatePayload payload = signed ? CertificatePayload.parse(certificate.getImmutablePayload()) : null;
-        FileVerdict file = getFileVerdict(fileHash, target.getFileHash());
+        String approvedHash = payload == null ? target.getFileHash() : payload.fileHash();
+        FileVerdict file = getFileVerdict(fileHash, approvedHash);
 
         audit.record(target.getWorkId(), null, AuditAction.VERIFY, AuditPayload.of(target.getVersionNo()));
         return new VerificationResult(payload == null ? null : payload.title(), validity.getVersionNo(),
-                payload == null ? null : payload.fileName(), target.getFileHash(), CertificatePayload.getSerial(certificate),
+                payload == null ? null : payload.fileName(), approvedHash, CertificatePayload.getSerial(certificate),
                 payload == null ? null : payload.approver().name(), payload == null ? null : payload.approvedAt(),
                 certificate.getIssuedAt(), signed ? SignatureVerdict.PASS : SignatureVerdict.FAIL,
                 validity.getEffect(), validity.getLatestVersionNo(), validity.isLatest(),
