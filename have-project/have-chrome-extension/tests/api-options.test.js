@@ -56,3 +56,14 @@ test('binary 요청이 실패하면 서버의 오류 문장을 던진다', async
   await assert.rejects(HaveApi.request('GET', '/api/versions/21/file', { binary: true }),
     error => error instanceof HaveApiError && error.status === 403 && error.message === '이 작업의 구성원만 파일을 열 수 있어요.');
 });
+
+test('같은 이름의 파일 여러 개는 파트를 나눠 보내고 null은 뺀다 (재제출의 evidenceFiles)', async () => {
+  let sent;
+  const { HaveApi } = getClient(async (url, init) => { sent = init; return Response.json({}); });
+  await HaveApi.request('POST', '/api/works/1/resubmissions', { form: { file: new File(['%PDF-'], 'a.pdf'), data: { responses: [] },
+    evidenceFiles: [new File(['1'], 'a.csv'), new File(['2'], 'b.csv')] } });
+  assert.deepEqual(sent.body.getAll('evidenceFiles').map(f => f.name), ['a.csv', 'b.csv']);
+  assert.equal(await sent.body.get('data').text(), '{"responses":[]}');
+  await HaveApi.request('POST', '/api/works/1/resubmissions', { form: { file: new File(['%PDF-'], 'a.pdf'), data: {}, evidenceFiles: null } });
+  assert.equal(sent.body.has('evidenceFiles'), false);
+});

@@ -79,7 +79,7 @@ public class StatusChange {
         return previousVersionId;
     }
 
-    /** 수정본 재제출(UC05)로 생긴 버전인가. 답변 제출 알림을 "재제출"로 바꿀 때도 쓴다 */
+    /** 수정본 재제출(UC05)로 생긴 버전인가. 그 버전의 모든 전이에서 참이다(2단계 결정 4). 답변 제출 알림을 "재제출"로 바꿀 때도 쓴다 */
     public boolean isResubmission() {
         return resubmission;
     }

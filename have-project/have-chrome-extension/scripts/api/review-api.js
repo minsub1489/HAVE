@@ -80,16 +80,27 @@
     version.review = getReviewView(request.review, challenges, view.reviewer);
   }
 
+  /** 재제출로 생긴 버전: 위험 평가 · 과제가 어느 버전에서 이어졌는지(copiedFrom), 근거가 바뀌어 답변을 다시 받는지(answersReset) */
+  function setCopiedView(version, work) {
+    const base = work.versions.find(v => v.revisionRound?.submittedVersionId === version.versionId);
+    const request = version.request || version.canceledRequests.at(-1);
+    if (!base || !request) return;
+    request.copiedFrom = base.n;
+    request.answersReset = request.challenges.some(c => c.previous);
+    if (version.risk) version.risk.copiedFrom = base.n;
+  }
+
   async function loadReviews(state) {
-    await serverState.forEachVersion(state, async version => {
+    await serverState.forEachVersion(state, async (version, work) => {
       const request = await serverState.getOrNull(getReviewRequest(version.versionId));
       if (!request) return;
       setReviewView(version, request, await getChallenges(request.requestId));
+      setCopiedView(version, work);
     });
   }
   serverState?.addLoader('review', 20, loadReviews);
 
   return { assessRisk, requestReview, getReviewRequest, cancelRequest, getChallenges, saveAnswers, submitAnswers, getAssignedRequests,
     startReview, saveReviewDraft, submitReview, requestRevision,
-    getRiskView, getChallengeView, getReviewView, setReviewView, loadReviews };
+    getRiskView, getChallengeView, getReviewView, setReviewView, setCopiedView, loadReviews };
 });

@@ -111,6 +111,9 @@
       if (value == null) continue;
       if (value instanceof Blob) {
         multipart.append(name, value);
+      } else if (Array.isArray(value) && value.length && value.every(item => item instanceof Blob)) {
+        // 같은 이름의 파일 여러 개 (재제출의 evidenceFiles)
+        for (const item of value) multipart.append(name, item);
       } else if (typeof value === 'object') {
         multipart.append(name, new Blob([getJson(value)], { type: 'application/json' }));
       } else {

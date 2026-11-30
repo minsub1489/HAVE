@@ -180,5 +180,5 @@
   }
 
   return { STEPS, createSaved, registerWork, requestReviewAgain, setSavedRows, isPartlySaved, getProgress, getFormErrors,
-    getDisclosureBody, getRiskBody, getRequestBody, getContributionBody, getEvidenceBody };
+    getPdfFile, getDisclosureBody, getRiskBody, getRequestBody, getContributionBody, getEvidenceBody };
 });

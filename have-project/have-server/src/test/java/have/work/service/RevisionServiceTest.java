@@ -32,7 +32,7 @@ class RevisionServiceTest {
         StubPersistence persistence = new StubPersistence(WorkMappings.getAll());
         works = new WorkRepository(persistence);
         revisions = new RevisionRepository(persistence);
-        service = new RevisionService(works, revisions);
+        service = new RevisionService(works, revisions, null, null, null, null);
     }
 
     long saveVersion(WorkStatus status) {

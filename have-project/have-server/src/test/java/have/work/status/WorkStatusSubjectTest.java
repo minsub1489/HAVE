@@ -22,6 +22,7 @@ import have.common.ApiException;
 import have.common.code.MemberRole;
 import have.common.code.WorkStatus;
 import have.persistence.StubPersistence;
+import have.persistence.work.RevisionRepository;
 import have.persistence.work.WorkRepository;
 import have.persistence.work.WorkMappings;
 import have.work.model.Work;
@@ -44,6 +45,7 @@ class WorkStatusSubjectTest {
     }
 
     WorkRepository works;
+    RevisionRepository revisions;
     IAuthorization authorization;
     WorkStatusSubject subject;
     RecordingObserver observer;
@@ -51,10 +53,12 @@ class WorkStatusSubjectTest {
 
     @BeforeEach
     void setUp() {
-        works = new WorkRepository(new StubPersistence(WorkMappings.getAll()));
+        StubPersistence persistence = new StubPersistence(WorkMappings.getAll());
+        works = new WorkRepository(persistence);
+        revisions = new RevisionRepository(persistence);
         authorization = mock(IAuthorization.class);
         when(authorization.getCurrentUser()).thenReturn(new User(1L, "김하늘", "author@have.test", "x"));
-        subject = new WorkStatusSubject(works, authorization);
+        subject = new WorkStatusSubject(works, revisions, authorization);
         observer = new RecordingObserver();
         subject.addObserver(observer);
         workId = works.save(new Work(null, 1L, "HAVE 설계 보고서", null)).getWorkId();

@@ -22,6 +22,7 @@ import have.common.ApiException;
 import have.common.HashTool;
 import have.common.code.WorkStatus;
 import have.persistence.StubPersistence;
+import have.persistence.work.RevisionRepository;
 import have.persistence.work.WorkMappings;
 import have.persistence.work.WorkRepository;
 import have.work.model.AiDisclosure;
@@ -51,15 +52,17 @@ class CreateVersionTest {
 
     @BeforeEach
     void setUp() {
-        works = new WorkRepository(new StubPersistence(WorkMappings.getAll()));
+        StubPersistence persistence = new StubPersistence(WorkMappings.getAll());
+        works = new WorkRepository(persistence);
+        RevisionRepository revisions = new RevisionRepository(persistence);
         fileStore = new MemoryFileStore();
         authorization = mock(IAuthorization.class);
         when(authorization.getCurrentUser()).thenReturn(new User(1L, "김하늘", "author@have.test", "x"));
         when(authorization.isAuthorized(1L, 1L, AuthAction.EDIT_WORK)).thenReturn(true);
-        WorkStatusSubject subject = new WorkStatusSubject(works, authorization);
+        WorkStatusSubject subject = new WorkStatusSubject(works, revisions, authorization);
         changes = new ArrayList<>();
         subject.addObserver(s -> changes.add(s.getState()));
-        service = new VersionService(works, fileStore, subject, new RevisionService(works, null), authorization);
+        service = new VersionService(works, fileStore, subject, new RevisionService(works, revisions, fileStore, subject, authorization, null), authorization);
         workId = works.save(new Work(null, 1L, "HAVE 설계 보고서", DRAFT)).getWorkId();
     }
 

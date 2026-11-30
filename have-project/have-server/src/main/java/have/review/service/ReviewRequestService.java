@@ -14,6 +14,7 @@ import have.auth.AuthAction;
 import have.auth.IAuthorization;
 import have.auth.User;
 import have.common.ApiException;
+import have.common.code.ChallengeKind;
 import have.common.code.MemberRole;
 import have.common.code.RequestState;
 import have.common.code.ReviewState;
@@ -150,6 +151,7 @@ public class ReviewRequestService {
         boolean isReviewer = userId == request.getReviewerId();
         Review review = reviews.getReview(requestId);
         boolean isReviewDone = review != null && review.getState() == ReviewState.COMPLETED;
+        Map<ChallengeKind, ChallengeInfo.ReferenceInfo> references = getReferences(request);
 
         List<ChallengeInfo> infos = new ArrayList<>();
         for (Challenge challenge : reviews.getChallenges(requestId)) {
@@ -160,9 +162,37 @@ public class ReviewRequestService {
                     response == null ? null : new ChallengeInfo.ResponseInfo(response.getResponseId(), response.getAnswer(),
                             response.getConfidence(), response.getSubmittedAt()),
                     evaluation == null || !(isReviewer || isReviewDone) ? null
-                            : new ChallengeInfo.EvaluationInfo(evaluation.getScore(), evaluation.getReason(), evaluation.isCritical())));
+                            : new ChallengeInfo.EvaluationInfo(evaluation.getScore(), evaluation.getReason(), evaluation.isCritical()),
+                    references.get(challenge.getKind())));
         }
         return infos;
+    }
+
+    /**
+     * 근거를 바꿔 재제출한 버전이면 이전 버전의 답변(과제 종류별). 근거가 그대로라 답변을 복사한 버전이거나 재제출이 아니면 비어 있다.
+     * 복사한 답변은 제출 시각까지 같으므로 그것으로 가린다.
+     */
+    private Map<ChallengeKind, ChallengeInfo.ReferenceInfo> getReferences(ReviewRequest request) {
+        Map<ChallengeKind, ChallengeInfo.ReferenceInfo> references = new HashMap<>();
+        Long baseVersionId = works.getBaseVersionId(request.getVersionId());
+        ReviewRequest base = baseVersionId == null ? null : reviews.getLatestRequest(baseVersionId);
+        if (base == null) {
+            return references;
+        }
+        int versionNo = works.getReviewTarget(baseVersionId).getVersionNo();
+        Map<ChallengeKind, ChallengeResponse> current = new HashMap<>();
+        for (Challenge challenge : reviews.getChallenges(request.getRequestId())) {
+            current.put(challenge.getKind(), reviews.getResponse(challenge.getChallengeId()));
+        }
+        for (Challenge challenge : reviews.getChallenges(base.getRequestId())) {
+            ChallengeResponse before = reviews.getResponse(challenge.getChallengeId());
+            ChallengeResponse now = current.get(challenge.getKind());
+            boolean isCopied = before != null && now != null && now.isSubmitted() && now.getSubmittedAt().equals(before.getSubmittedAt());
+            if (before != null && !isCopied) {
+                references.put(challenge.getKind(), new ChallengeInfo.ReferenceInfo(versionNo, before.getAnswer(), before.getConfidence()));
+            }
+        }
+        return references;
     }
 
     /**

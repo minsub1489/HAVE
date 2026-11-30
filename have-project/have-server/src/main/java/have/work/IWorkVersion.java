@@ -39,4 +39,10 @@ public interface IWorkVersion {
      * @return 새 revision_id
      */
     long createRevision(long versionId, Long reviewId, Long caseId, LocalDate dueDate);
+
+    /**
+     * 재제출(UC05)로 생긴 버전이면 수정 요청 · 반려를 받은 직전 버전의 ID, 아니면 null.
+     * 03이 근거를 바꾼 재제출의 과제에 이전 답변을 참고로 싣는 데 쓴다(docs/api.md 5.5의 reference). 11/30 추가(묶음 5, docs/design-changes.md).
+     */
+    Long getBaseVersionId(long versionId);
 }

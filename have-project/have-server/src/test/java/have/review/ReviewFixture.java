@@ -90,6 +90,7 @@ public class ReviewFixture {
         query = new ReviewQuery(authorization, reviews);
 
         when(works.getReviewTarget(anyLong())).thenAnswer(call -> getTarget(call.getArgument(0)));
+        when(works.getBaseVersionId(anyLong())).thenReturn(null);
         doAnswer(call -> {
             setStatus(call.getArgument(0), call.getArgument(1));
             return null;

@@ -148,7 +148,7 @@
 ```
 
 - `revision`은 낙관적 잠금 번호(`WORK_VERSION.revision`)입니다. 상태가 바뀔 때마다 1씩 늘고, 승인 · 반려 요청의 `expectedRevision`과 비교합니다.
-- `revisionRound`는 이 버전에 걸린 수정 회차(`REVISION`)입니다. 이름이 잠금 번호와 겹치지 않게 `revisionRound`로 부릅니다. 없으면 `null`. **1단계 서버는 항상 `null`을 줍니다. 2단계 A14가 `revision.version_id`(11/30 추가)로 찾아 채웁니다.**
+- `revisionRound`는 이 버전에 걸린 수정 회차(`REVISION`)입니다. 이름이 잠금 번호와 겹치지 않게 `revisionRound`로 부릅니다. 없으면 `null`. `revision.version_id`(11/30 추가)로 찾아 채웁니다(묶음 5).
 
 ```json
 "revisionRound": {
@@ -538,8 +538,9 @@
 { "basisChanged": false, "version": { "…": "2.2의 Version (새 버전)" } }
 ```
 
-- 최신 버전이 `REVISION_REQUIRED`일 때만(아니면 409). 같은 파일이면 409.
-- `responses`: 검토자의 수정 요청으로 열린 회차는 보완 항목 전부에 `applied`와 `response`(1~1,000자)가 있어야 합니다 → 아니면 400 "모든 피드백 항목에 반영 여부와 답변을 입력해 주세요." 반려로 열린 회차는 보완 항목이 없으므로 `responses`는 `[]`, 답변은 `response`(1~2,000자)에 적습니다.
+- 최신 버전이 `REVISION_REQUIRED`일 때만(아니면 409 "수정 요청을 받은 버전만 재제출할 수 있어요."). 같은 파일이면 409. 작성자가 아니면 403 "작성자만 수정본을 재제출할 수 있어요."
+- `changeNote` 1~2,000자 → 아니면 400 "변경 요약을 2,000자 이내로 입력해 주세요." 파일 검사는 4.4와 같습니다.
+- `responses`: 검토자의 수정 요청으로 열린 회차는 보완 항목 전부에 `applied`와 `response`(1~1,000자)가 있어야 합니다 → 아니면 400 "모든 피드백 항목에 반영 여부와 답변을 입력해 주세요." 반려로 열린 회차는 보완 항목이 없으므로 `responses`는 `[]`, 답변은 `response`(1~2,000자)에 적습니다 → 아니면 400 "반려 사유에 대한 답변을 2,000자 이내로 입력해 주세요."(`fields.response`)
 - `basis`가 `null`이면 직전 버전의 AI 사용 신고와 근거자료를 그대로 이어받습니다. 바꿀 때만 전체를 다시 보냅니다:
 
 ```json
@@ -552,7 +553,9 @@
 }
 ```
 
-  이미 있는 근거는 `evidenceId`로 가리키고, 새 파일 근거는 `evidenceFiles` 파트의 파일과 `fileHash`로 짝을 맞춥니다.
+  이미 있는 근거는 `evidenceId`로 가리키고(직전 버전의 근거가 아니면 400 "근거자료 N을 직전 버전에서 찾을 수 없어요."), 새 파일 근거는 `evidenceFiles` 파트의 파일과 `fileHash`로 짝을 맞춥니다. 새 근거의 검사와 문장은 4.6, 신고의 검사는 4.1과 같습니다.
+- 기여 기록은 직전 버전의 것을 새 버전에 이어받습니다(1.1.0과 같음). 새 버전의 `changeReason`은 `null`이고 변경 요약은 직전 버전의 `revisionRound.changeNote`에 있습니다.
+- `RESUBMIT` 이력의 사유는 이력 열의 길이(2,000자)에 맞춰 변경 요약의 뒤를 줄일 수 있습니다. 수정 회차에는 전체가 남습니다.
 - 서버가 직전 버전과 비교해(`isBasisChanged`: 근거자료의 유형 · 주소 · 파일 해시 집합과 AI 사용 신고) 그대로면 새 버전은 `REVIEW_PENDING`, 바뀌었으면 `CHALLENGE_PENDING`이 됩니다. 판정 결과는 응답의 `basisChanged`와 `RESUBMIT` 이력의 사유에 남습니다.
 
 11/30 보충(2단계 가이드라인 4절의 결정 1 · 2 · 4 · 5 · 6):
@@ -651,7 +654,7 @@
 - `rubric`(채점 기준)은 검토자에게만 값을 주고 작성자에게는 `null`.
 - `response`는 답변이 없으면 `null`. `submittedAt`이 `null`이면 임시 저장 상태입니다.
 - `evaluation`은 검토자가 평가한 뒤 `{ "score": 2, "reason": "핵심 주장과 근거를 정확히 설명했어요.", "critical": false }`. 작성자에게는 검토가 끝난 뒤에만 보여 줍니다.
-- `reference`(2단계): 근거를 바꿔 재제출한 버전에서 이전 버전의 답변을 참고로 보여 줄 때 `{ "versionNo": 1, "answer": "…" }`.
+- `reference`(2단계): 근거를 바꿔 재제출한 버전에서 이전 버전의 답변을 참고로 보여 줄 때 `{ "versionNo": 1, "answer": "…", "confidence": "HIGH" }`. 새로 답한 뒤에도 남습니다. 답변이 그대로 이어진 재제출과 그 밖의 버전은 `null`.
 
 ### 5.6 답변 임시 저장 — `PUT /api/review-requests/{requestId}/answers` · IReviewAPI.saveAnswers · 2단계
 

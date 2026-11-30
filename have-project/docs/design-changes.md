@@ -103,6 +103,9 @@ REST로 만들면 필요한데 v3 설계서에 없는 것입니다. 사용자 �
 | 62 | 11/30 | 공개 검증 요청에 증명서 번호를 추가하고 `CERTIFICATE.serial`에 조회 인덱스를 둠 (C, PR #7) | UC08에서 번호로 검증할 수 있게 함. 활성 공유 링크가 있는 경우에만 제한된 결과를 반환함 | UC08 순서 다이어그램, 컴포넌트 표, DB 문서(CERTIFICATE) | 미반영 |
 | 63 | 11/30 | 확장 프로그램에 등록 순서 모듈 `HaveRegisterFlow`(`scripts/api/register-flow.js`)와 "등록을 이어서 하기" 화면(주소 `#new/<작업 ID>`)을 더함. 버전이 없는 작업과 검토를 한 번도 요청하지 않은 `SUBMITTED` 버전은 남은 단계부터 이어서 함 (묶음 1, A11 · A12) | 등록이 서버 호출 여섯 가지로 나뉘어 중간에 실패할 수 있음. 1.1.0에는 없던 상태라 화면 문구("아직 검토를 요청하지 않았어요" 등)를 새로 씀 | HCI 문서(작업 등록 · 작업 목록 화면) | 미반영 |
 | 64 | 11/30 | 등록 화면의 검토자 · 최종 승인자 후보를 역할별 고정 명단 대신 서버의 사용자 목록(`GET /api/users`, 본인 제외)에서 고름. v2부터는 처음 지정한 사람으로 고정해 보여 줌 (묶음 1) | 역할은 계정이 아니라 작업마다 정해짐(11/28 결정) | HCI 문서(검토 요청 단계) | 미반영 |
+| 65 | 11/30 | `IWorkVersion.getBaseVersionId(versionId)` 추가: 재제출로 생긴 버전의 직전 버전 (묶음 5, 02 → 03 제공) | 03이 근거를 바꾼 재제출의 과제에 이전 답변(`reference`)을 실으려면 직전 버전을 알아야 하는데 REVISION은 02의 테이블임 | 컴포넌트 표(IWorkVersion), 클래스 v3 | 미반영 |
+| 66 | 11/30 | `RevisionController`(UC05 진입점)와 `RevisionService.resubmit` · `isAllResolved` · `isBasisChanged`, 03의 `ReReviewObserver` 구현. `RevisionService`는 `IReviewResult`를 나중에 연결(`@Lazy`) (묶음 5, A14 · B14) | 보완 항목을 02가 03에서 얻으므로(결정 2) 빈이 서로를 기다림. 기여 기록은 1.1.0처럼 새 버전에 이어받음 | 클래스 v3(RevisionController), 순서 다이어그램 UC05 | 미반영 |
+| 67 | 11/30 | `WorkStatusSubject`가 `RevisionRepository`로 재제출로 생긴 버전인지 봄. 그 버전의 모든 전이에서 `StatusChange.isResubmission()`이 참(결정 4) (묶음 5) | 근거를 바꾼 재제출의 답변 제출을 "재제출" 알림으로 보내기 위함 | 디자인 패턴 문서 7장 | 미반영 |
 
 
 ## 2. 설계서에 답이 없던 것 (열린 항목) — 모두 결정

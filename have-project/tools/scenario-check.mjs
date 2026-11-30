@@ -101,6 +101,22 @@ async function createInReview(title) {
   return { ...work, review: { evaluations: work.challenges.map(c => ({ challengeId: c.challengeId, score: 2, reason: '정확히 설명했어요.', critical: false })),
     checks: started.request.review.checks.map(c => ({ itemId: c.itemId, checked: true })), memo: '확인했어요.' } };
 }
+/** 검토자가 보완 항목 하나로 수정을 요청한 작업. itemId는 보완 항목 */
+async function createRevisionRequired(title) {
+  const work = await createInReview(title);
+  const requested = await call('reviewer', 'POST', `/api/review-requests/${work.requestId}/review/revision-request`, { body: { ...work.review, checks: [], memo: '3장을 보완해 주세요.',
+    feedbackItems: [{ targetSection: '3장 2절', content: '출처 표기가 빠졌어요.' }], dueDate: getDate(2) } });
+  return { ...work, itemId: requested.review.feedback.items[0].feedbackItemId };
+}
+const resubmit = (work, pdf, data = {}, evidenceFiles = []) => send('author', 'POST', `/api/works/${work.workId}/resubmissions`, { form: getForm([['file', pdf, '수정본.pdf'],
+  ['data', { fileHash: getSha256(pdf), changeNote: '3장 2절의 출처를 보완했어요.', response: '', responses: [], basis: null, ...data }], ...evidenceFiles.map((file, i) => ['evidenceFiles', file, `근거${i}.csv`])]) });
+/** 검토를 시작해 만점으로 통과시킨다 */
+async function passReview(requestId) {
+  const started = await call('reviewer', 'POST', `/api/review-requests/${requestId}/review/start`);
+  const challenges = await call('reviewer', 'GET', `/api/review-requests/${requestId}/challenges`);
+  await call('reviewer', 'POST', `/api/review-requests/${requestId}/review/submit`, { body: { evaluations: challenges.map(c => ({ challengeId: c.challengeId, score: 2, reason: '정확히 설명했어요.', critical: false })),
+    checks: started.request.review.checks.map(c => ({ itemId: c.itemId, checked: true })), memo: '확인했어요.' } });
+}
 async function createPassed(title) {
   const work = await createInReview(title);
   await call('reviewer', 'POST', `/api/review-requests/${work.requestId}/review/submit`, { body: work.review });
@@ -202,6 +218,66 @@ const SCENARIOS = {
     checkEqual('원본 파일이면 파일 일치', (await verify({ token: link.body.token, fileHash: hash })).body.file, 'MATCH');
     checkEqual('다른 파일이면 파일 불일치, 서명과 효력은 그대로', await verify({ token: link.body.token, fileHash: '0'.repeat(64) }).then(r => [r.body.file, r.body.signature, r.body.effect]), ['DIFFERENT', 'PASS', 'VALID']);
     checkEqual('증명서 번호로도 검증된다(제목 · 승인자는 주지 않음)', await verify({ serial: certificate.serial.toLowerCase() }).then(r => [r.status, r.body.signature, r.body.title, r.body.approver]), [200, 'PASS', null, null]);
+  }],
+
+  // S2 수정 요청 → 재제출(근거 그대로) (묶음 5)
+  S2: ['수정 요청 → 재제출(근거 그대로)', async () => {
+    const work = await createRevisionRequired('점검 S2');
+    const before = (await call('author', 'GET', `/api/works/${work.workId}`)).versions[0];
+    checkEqual('수정 회차가 열린다', [before.status, before.revisionRound.source, before.revisionRound.state], ['REVISION_REQUIRED', 'REVIEW', 'OPEN']);
+    check('작성자에게 수정 요청 알림', (await call('author', 'GET', '/api/notifications')).some(n => n.type === 'REVISION_REQUESTED' && n.versionId === work.versionId));
+    const pdf = createPdf(), answers = [{ feedbackItemId: work.itemId, applied: true, response: '출처 두 곳을 더했어요.' }];
+    checkRejected('답하지 않은 항목이 있으면 400', await resubmit(work, pdf), 400, '모든 피드백 항목에 반영 여부와 답변을 입력해 주세요.');
+    checkRejected('변경 요약이 없으면 400', await resubmit(work, pdf, { changeNote: '', responses: answers }), 400, '변경 요약을 2,000자 이내로 입력해 주세요.');
+    checkRejected('같은 파일이면 409', await resubmit(work, work.pdf, { responses: answers }), 409, '직전 버전과 같은 파일이에요.');
+    const out = await resubmit(work, pdf, { responses: answers });
+    checkEqual('근거가 그대로면 v2가 검토 대기', [out.status, out.body.basisChanged, out.body.version.versionNo, out.body.version.status], [201, false, 2, 'REVIEW_PENDING']);
+    const v2 = out.body.version.versionId;
+    const request = await call('reviewer', 'GET', `/api/versions/${v2}/review-request`);
+    checkEqual('검토 요청과 위험 평가가 이어진다', [request.state, request.reviewer.userId, request.risk.total, request.review], ['REQUESTED', IDS.reviewer, 5, null]);
+    const challenges = await call('reviewer', 'GET', `/api/review-requests/${request.requestId}/challenges`);
+    checkEqual('답변은 이어지고 평가는 초기화된다', [challenges.length, challenges.every(c => c.response?.submittedAt && !c.evaluation && !c.reference)], [2, true]);
+    check('검토자에게 재제출 알림', (await call('reviewer', 'GET', '/api/notifications')).some(n => n.type === 'RESUBMITTED' && n.versionId === v2));
+    checkEqual('이력에 재제출 사유', (await call('author', 'GET', `/api/works/${work.workId}/history`))[0].reason, 'v1 피드백 1건 답변 · 3장 2절의 출처를 보완했어요.');
+    const versions = (await call('author', 'GET', `/api/works/${work.workId}`)).versions;
+    checkEqual('v1은 그대로 남고 회차는 제출됨', [versions[0].status, versions[0].revisionRound.state, versions[0].revisionRound.submittedVersionId], ['REVISION_REQUIRED', 'SUBMITTED', v2]);
+    await passReview(request.requestId);
+    checkEqual('v2를 다시 검토해 통과한다', (await call('author', 'GET', `/api/works/${work.workId}`)).versions[1].status, 'APPROVAL_PENDING');
+    checkRejected('검토 중인 버전은 재제출할 수 없다(409)', await resubmit(work, createPdf(), { responses: answers }), 409, '수정 요청을 받은 버전만 재제출할 수 있어요.');
+  }],
+
+  // S3 수정 요청 → 재제출(근거 변경) (묶음 5)
+  S3: ['수정 요청 → 재제출(근거 변경)', async () => {
+    const work = await createRevisionRequired('점검 S3'), csv = Buffer.from('c,d\n');
+    const out = await resubmit(work, createPdf(), { responses: [{ feedbackItemId: work.itemId, applied: false, response: '그대로 두었어요.' }],
+      basis: { aiDisclosure: DISCLOSURE, evidences: [{ type: 'SUPPORT_FILE', title: '보완 실험', fileHash: getSha256(csv) }] } }, [csv]);
+    checkEqual('근거가 바뀌면 v2는 이해 확인 대기', [out.status, out.body.basisChanged, out.body.version.status, out.body.version.evidences[0].fileHash], [201, true, 'CHALLENGE_PENDING', getSha256(csv)]);
+    const v2 = out.body.version.versionId;
+    const request = await call('author', 'GET', `/api/versions/${v2}/review-request`);
+    const challenges = await call('author', 'GET', `/api/review-requests/${request.requestId}/challenges`);
+    checkEqual('답변은 비고 이전 답변은 참고로', [challenges.every(c => !c.response), challenges[0].reference.versionNo, challenges[0].reference.answer], [true, 1, ANSWER]);
+    check('답변을 내기 전에는 검토자에게 알리지 않는다', !(await call('reviewer', 'GET', '/api/notifications')).some(n => n.versionId === v2));
+    await call('author', 'POST', `/api/review-requests/${request.requestId}/answers/submit`, { body: { answers: challenges.map(c => ({ challengeId: c.challengeId, answer: ANSWER, confidence: 'LOW' })) } });
+    check('답변을 내면 재제출 알림', (await call('reviewer', 'GET', '/api/notifications')).some(n => n.type === 'RESUBMITTED' && n.versionId === v2));
+  }],
+
+  // S4 반려 → 재제출 (묶음 5 · 6)
+  S4: ['최종 승인자 반려 → 재제출', async () => {
+    const work = await createPassed('점검 S4');
+    const item = await call('approver', 'GET', `/api/versions/${work.versionId}/approval-case`);
+    const reject = (reason, key = randomUUID(), role = 'approver') => send(role, 'POST', `/api/approval-cases/${item.caseId}/reject`, { body: { expectedRevision: item.revision, reason }, headers: { 'Idempotency-Key': key } });
+    checkRejected('반려 사유가 없으면 400', await reject(' '), 400, '반려 사유를 2,000자 이내로 입력해 주세요.');
+    checkEqual('작성자는 반려할 수 없다(403)', (await reject('사유', randomUUID(), 'author')).status, 403);
+    const key = randomUUID(), rejected = await reject('결론의 수치가 근거자료와 달라요.', key);
+    checkEqual('반려하면 수정 요청 상태', [rejected.status, rejected.body.state, rejected.body.rejectionReason], [200, 'REJECTED', '결론의 수치가 근거자료와 달라요.']);
+    checkEqual('같은 키로 다시 오면 기존 결과', [(await reject('결론의 수치가 근거자료와 달라요.', key)).status, (await reject('다시', randomUUID())).status], [200, 409]);
+    const v1 = (await call('author', 'GET', `/api/works/${work.workId}`)).versions[0];
+    checkEqual('반려로 열린 회차는 기한이 없다', [v1.status, v1.revisionRound.source, v1.revisionRound.dueDate], ['REVISION_REQUIRED', 'REJECTION', null]);
+    check('작성자에게 반려 알림', (await call('author', 'GET', '/api/notifications')).some(n => n.type === 'REJECTED' && n.versionId === work.versionId));
+    checkRejected('반려 사유에 답하지 않으면 400', await resubmit(work, createPdf()), 400, '반려 사유에 대한 답변을 2,000자 이내로 입력해 주세요.');
+    const out = await resubmit(work, createPdf(), { response: '수치를 고쳤어요.' });
+    checkEqual('답하면 v2가 검토 대기', [out.status, out.body.version.status], [201, 'REVIEW_PENDING']);
+    checkEqual('승인은 새 버전으로 넘어가지 않는다(404)', (await send('approver', 'GET', `/api/versions/${out.body.version.versionId}/approval-case`)).status, 404);
   }],
 
   // S5 요청 취소 (묶음 2)

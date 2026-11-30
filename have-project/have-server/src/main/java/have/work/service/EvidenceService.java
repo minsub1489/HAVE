@@ -49,15 +49,7 @@ public class EvidenceService {
         WorkVersion version = getEditableVersion(userId, versionId);
         int index = works.getEvidences(versionId).size() + 1;
         EvidenceType type = getValidType(form, index);
-        String uri = TextRules.getTrimmed(form.getUri());
-        if (type == EvidenceType.WEB_SOURCE && !isValidUrl(uri)) {
-            String message = "근거자료 " + index + "의 주소는 http 또는 https로 시작해야 해요.";
-            throw ApiException.badRequest(message, Map.of("uri", message));
-        }
-        if (uri.length() > 2000) {
-            String message = "근거자료 " + index + "의 주소를 2,000자 이내로 입력해 주세요.";
-            throw ApiException.badRequest(message, Map.of("uri", message));
-        }
+        String uri = getValidUri(type, form, index);
         EvidenceItem saved = works.saveEvidence(version.getVersionId(), new EvidenceItem(null, type, form.getTitle().trim(), uri, null));
         return getDetail(saved);
     }
@@ -68,14 +60,7 @@ public class EvidenceService {
         WorkVersion version = getEditableVersion(userId, versionId);
         int index = works.getEvidences(versionId).size() + 1;
         getValidType(form, index);
-        if (file == null || file.length == 0) {
-            String message = "근거자료 " + index + "의 파일을 선택해 주세요.";
-            throw ApiException.badRequest(message, Map.of("file", message));
-        }
-        if (file.length > VersionService.MAX_PDF_BYTES) {
-            String message = "근거자료 " + index + "의 파일은 20 MB 이하로 선택해 주세요.";
-            throw ApiException.badRequest(message, Map.of("file", message));
-        }
+        isValidSupportFile(file, index);
         String key = WorkFileKey.getEvidenceKey(version.getWorkId(), version.getVersionNo(), fileName);
         fileStore.put(key, file);
         try {
@@ -113,7 +98,33 @@ public class EvidenceService {
         return version;
     }
 
-    private static EvidenceType getValidType(EvidenceRequest form, int index) {
+    /** 주소 · 위치 칸. 웹 주소는 http · https만, 2,000자 이내. 아니면 400 */
+    static String getValidUri(EvidenceType type, EvidenceRequest form, int index) {
+        String uri = TextRules.getTrimmed(form.getUri());
+        if (type == EvidenceType.WEB_SOURCE && !isValidUrl(uri)) {
+            String message = "근거자료 " + index + "의 주소는 http 또는 https로 시작해야 해요.";
+            throw ApiException.badRequest(message, Map.of("uri", message));
+        }
+        if (uri.length() > 2000) {
+            String message = "근거자료 " + index + "의 주소를 2,000자 이내로 입력해 주세요.";
+            throw ApiException.badRequest(message, Map.of("uri", message));
+        }
+        return uri;
+    }
+
+    /** 파일 근거의 파일. 비었거나 20MB를 넘으면 400 */
+    static void isValidSupportFile(byte[] file, int index) {
+        if (file == null || file.length == 0) {
+            String message = "근거자료 " + index + "의 파일을 선택해 주세요.";
+            throw ApiException.badRequest(message, Map.of("file", message));
+        }
+        if (file.length > VersionService.MAX_PDF_BYTES) {
+            String message = "근거자료 " + index + "의 파일은 20 MB 이하로 선택해 주세요.";
+            throw ApiException.badRequest(message, Map.of("file", message));
+        }
+    }
+
+    static EvidenceType getValidType(EvidenceRequest form, int index) {
         EvidenceType type = ContributionService.getCode(EvidenceType.class, form.getType());
         if (type == null || !TextRules.isText(form.getTitle(), 200)) {
             String message = "근거자료 " + index + "의 유형과 제목을 입력해 주세요.";

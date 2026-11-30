@@ -220,7 +220,7 @@ function showCHistory({ data: { work, events, chain, latest }, versionNo, type }
   const types = Object.entries({ work: '등록 · 이해 확인', review: '검토', approval: '승인 · 발급 · 철회', verify: '공개 검증' })
     .map(([key, label]) => '<option value="' + key + '" ' + (type === key ? 'selected' : '') + '>' + label + '</option>').join('');
   const versions = [...work.versions].reverse().map(v => '<section class="version-record stack"><div class="row wrap"><h3>v' + v.versionNo
-    + '</h3>' + showStatusBadge(v) + '</div><p>' + escapeHtml(v.changeReason || '최초 등록') + '</p><p class="small muted">'
+    + '</h3>' + showStatusBadge(v) + '</div><p>' + escapeHtml(v.changeReason || work.versions.find(x => x.revisionRound?.submittedVersionId === v.versionId)?.revisionRound.changeNote || '최초 등록') + '</p><p class="small muted">'
     + escapeHtml(v.fileName) + ' · ' + getTimeText(v.createdAt) + '</p><button class="btn" data-action="c-download-file" data-id="'
     + v.versionId + '" data-name="' + escapeHtml(v.fileName) + '">PDF 원문 받기</button>'
     + (v.status === 'APPROVED' ? showLink('#work/' + work.workId + '/certificate/' + v.versionNo, '이 버전의 증명서', 'btn') : '')
@@ -298,7 +298,7 @@ addHandler('submit', event => event.target.matches('[data-c-decision]'), async e
     else result = await HaveApprovalApi.revoke(id, reason, key);
     cDecisions.delete(cacheKey);
     return result;
-  }, labels[action] + '을 기록했어요.');
+  }, { approve: '최종 승인을 기록했어요. 증명서를 발급하는 중이에요.', reject: '반려를 기록했어요.', revoke: '승인을 철회했어요.' }[action]);
 });
 
 addHandler('input', event => !!event.target.closest('[data-c-decision]'), () => { dirty = true; });

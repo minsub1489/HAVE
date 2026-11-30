@@ -99,7 +99,7 @@ public class VersionService implements IWorkVersion {
         int versionNo = latest == null ? 1 : latest.getVersionNo() + 1;
         String key = WorkFileKey.getVersionKey(workId, versionNo, name);
         fileStore.put(key, file);
-        deleteOnRollback(key);
+        deleteOnRollback(fileStore, key);
         try {
             WorkVersion version = works.saveVersion(new WorkVersion(null, workId, versionNo, fileHash, key, WorkStatus.DRAFT,
                     changeReason, getNow(), 0));
@@ -131,11 +131,9 @@ public class VersionService implements IWorkVersion {
         for (EvidenceItem item : works.getEvidences(versionId)) {
             evidences.add(EvidenceService.getDetail(item));
         }
-        // TODO(통합): revisionRound — REVISION에는 버전을 가리키는 열이 없어(review_id · case_id만 있음) 03 · 04의 데이터 없이는 찾을 수 없다.
-        //  2단계 A14에서 B · C와 찾는 방법(REVISION → REVIEW → REVIEW_REQUEST.version_id 등)을 정한 뒤 채운다. docs/phase1/A.md 참고.
         return new VersionDetail(versionId, version.getWorkId(), version.getVersionNo(), version.getStatus(),
                 WorkFileKey.getFileName(version.getFileUri()), version.getFileHash(), version.getChangeReason(), version.getCreatedAt(),
-                version.getRevision(), disclosureDetail, contributions, evidences, null);
+                version.getRevision(), disclosureDetail, contributions, evidences, revisionService.getRevisionRound(versionId));
     }
 
     /**
@@ -200,7 +198,7 @@ public class VersionService implements IWorkVersion {
     }
 
     /** DB 트랜잭션이 롤백되면(커밋 단계의 실패 포함) 저장한 파일을 지운다. 트랜잭션이 없으면(stub) 아무 일도 하지 않는다 */
-    private void deleteOnRollback(String key) {
+    static void deleteOnRollback(FileStore fileStore, String key) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             return;
         }
@@ -261,6 +259,13 @@ public class VersionService implements IWorkVersion {
     @Transactional
     public long createRevision(long versionId, Long reviewId, Long caseId, LocalDate dueDate) {
         return revisionService.createRevision(versionId, reviewId, caseId, dueDate);
+    }
+
+    /** 재제출로 생긴 버전의 직전 버전 (묶음 5). RevisionService에 넘긴다 */
+    @Override
+    @Transactional(readOnly = true)
+    public Long getBaseVersionId(long versionId) {
+        return revisionService.getBaseVersionId(versionId);
     }
 
     private WorkVersion getVersion(long versionId) {

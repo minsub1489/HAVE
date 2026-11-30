@@ -90,7 +90,7 @@ class ReviewRequestControllerTest {
     @Test
     void 답변_임시_저장은_PUT이고_과제_목록을_돌려준다() throws Exception {
         when(requestService.saveAnswers(eq(31L), any())).thenReturn(List.of(new ChallengeInfo(71L, ChallengeKind.TEACH_BACK, "설명해 주세요.", null,
-                new ChallengeInfo.ResponseInfo(81L, "쓰는 중", ConfidenceLevel.LOW, null), null)));
+                new ChallengeInfo.ResponseInfo(81L, "쓰는 중", ConfidenceLevel.LOW, null), null, null)));
         mvc.perform(put("/api/review-requests/31/answers").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"answers\":[{\"challengeId\":71,\"answer\":\"쓰는 중\",\"confidence\":\"LOW\"},{\"challengeId\":72,\"answer\":\"\",\"confidence\":null}]}"))
                 .andExpect(status().isOk())

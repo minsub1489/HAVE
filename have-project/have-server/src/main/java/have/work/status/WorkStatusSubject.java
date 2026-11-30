@@ -11,6 +11,7 @@ import have.auth.User;
 import have.common.ApiException;
 import have.common.code.MemberRole;
 import have.common.code.WorkStatus;
+import have.persistence.work.RevisionRepository;
 import have.persistence.work.WorkRepository;
 import have.work.model.Work;
 import have.work.model.WorkVersion;
@@ -48,11 +49,13 @@ public class WorkStatusSubject extends Subject {
     static final String NOT_ALLOWED = "지금 상태에서는 할 수 없는 일이에요. 화면을 새로 고쳐 주세요.";
 
     private final WorkRepository works;
+    private final RevisionRepository revisions;
     private final IAuthorization authorization;
     private StatusChange lastChange;
 
-    public WorkStatusSubject(WorkRepository works, IAuthorization authorization) {
+    public WorkStatusSubject(WorkRepository works, RevisionRepository revisions, IAuthorization authorization) {
         this.works = works;
+        this.revisions = revisions;
         this.authorization = authorization;
     }
 
@@ -81,7 +84,9 @@ public class WorkStatusSubject extends Subject {
         version.setRevision(version.getRevision() + 1);
         works.saveVersion(version);
 
-        boolean resubmission = previous != null && previous.getStatus() == WorkStatus.REVISION_REQUIRED;
+        // 재제출로 생긴 버전에서는 첫 전이뿐 아니라 이후 전이에서도 참이다(2단계 결정 4)
+        boolean resubmission = newVersion ? previous != null && previous.getStatus() == WorkStatus.REVISION_REQUIRED
+                : revisions.getBySubmittedVersion(version.getVersionId()) != null;
         lastChange = new StatusChange(workId, version.getVersionId(), version.getVersionNo(), newVersion ? null : from, status,
                 authorization.getCurrentUser().getUserId(), newVersion, previous == null ? null : previous.getVersionId(),
                 resubmission, work.getOwnerId(), getMemberId(workId, MemberRole.REVIEWER), getMemberId(workId, MemberRole.APPROVER),

@@ -116,7 +116,7 @@ function showOverview(work) {
     REVIEW_PENDING: () => ['답변을 제출했어요', `검토자 ${escapeHtml(v.request.reviewer)}가 검토를 시작하기 전까지는 요청을 취소할 수 있어요.`],
     IN_REVIEW: () => ['검토 중이에요', '검토자가 파일 해시를 확인하고 버전을 잠갔어요. 이 버전은 더 바꿀 수 없어요.'],
     APPROVAL_PENDING: () => ['검토를 통과했어요', `최종 승인자 ${escapeHtml(v.request.approver)}의 결정을 기다리고 있어요.`],
-    REVISION_REQUIRED: () => [v.revisionRound?.source === 'REJECTION' ? '최종 승인자가 반려했어요' : '수정 요청이 도착했어요', `${items.map(i => `<br>· <b>${escapeHtml(i.section)}</b> ${escapeHtml(i.content)}`).join('')}<br>보완 기한 ${escapeHtml(v.revisionRound?.dueDate || '')}${M.getRevisionState(v.revisionRound) === 'EXPIRED' ? ' (기한 지남)' : ''}`, 'warning'],
+    REVISION_REQUIRED: () => [v.revisionRound?.source === 'REJECTION' ? '최종 승인자가 반려했어요' : '수정 요청이 도착했어요', `${items.map(i => `<br>· <b>${escapeHtml(i.section)}</b> ${escapeHtml(i.content)}`).join('')}${v.revisionRound?.dueDate ? `<br>보완 기한 ${escapeHtml(v.revisionRound.dueDate)}${M.getRevisionState(v.revisionRound) === 'EXPIRED' ? ' (기한 지남)' : ''}` : ''}`, 'warning'],
     APPROVED: () => v.revocation ? ['승인이 철회됐어요', `${getTimeText(v.revocation.revokedAt)} · ${escapeHtml(v.revocation.reason)}`, 'error'] : v.certificate?.signingState === 'READY' ? ['승인 증명서가 발급됐어요', `v${v.n} 파일에 연결된 승인 기록을 확인하세요.`] : v.certificate?.signingState === 'FAILED' ? ['승인은 완료됐지만 증명서 발급에 실패했어요', '증명서 탭에서 다시 시도할 수 있어요.', 'error'] : ['최종 승인이 기록됐어요', '증명서를 발급하는 중이에요.']
   })[v.status]?.();
   const isAuthor = work.ownerId === serverUser?.userId;   // 검토자 · 최종 승인자도 이 화면을 열 수 있다

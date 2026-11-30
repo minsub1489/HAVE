@@ -1,20 +1,69 @@
 /* HAVE 화면 — 수정본 재제출 (RevisionView) — UC05
    담당: A
-   app.js(1.1.0)에서 옮겨 온 코드다(1128, 동작은 그대로). app.js의 상태 변수와 공통 도구를 그대로 쓰므로 app.html에서 app.js 다음에 불러온다. */
+   묶음 5(1130): 재제출을 서버에 연결(HaveWorkApi.resubmit). 반려로 열린 회차는 반영 여부 없이 답변만 적는다(docs/api.md 4.7)
+   app.js(1.1.0)에서 옮겨 온 코드다(1128). app.js의 상태 변수와 공통 도구를 그대로 쓰므로 app.html에서 app.js 다음에 불러온다. */
 'use strict';
+
+/** 근거 입력의 처음 값. 직전 버전의 근거를 가리키는 ID(baseEvidenceId)를 붙여 둔다 */
+function getReviseBasis(version) {
+  const basis = M.getBasisDraft(version);
+  basis.evidence.forEach((row, i) => { row.baseEvidenceId = version.evidence[i].evidenceId; });
+  return basis;
+}
+
+/** 화면의 근거 입력이 직전 버전과 조금이라도 다른가(제목 포함). 같으면 basis를 보내지 않는다 */
+function isBasisEdited(version, basis) {
+  const getKey = b => JSON.stringify([b.aiUsed, b.tool, b.useTypes, b.scope, b.evidence.map(e => [e.type, e.title, e.uri, e.fileHash])]);
+  return getKey(M.getBasisDraft(version)) !== getKey(basis);
+}
+
+/** 근거 입력 → docs/api.md 4.7의 basis. 그대로인 근거는 evidenceId로, 파일 근거는 새 파일을 골랐을 때만 새로 보낸다 */
+function getBasisBody(version, basis) {
+  return { aiDisclosure: HaveRegisterFlow.getDisclosureBody(basis), evidences: basis.evidence.map(row => {
+    const base = version.evidence.find(e => e.evidenceId === row.baseEvidenceId);
+    const isSame = base && !row.file && base.type === row.type && (row.type === 'SUPPORT_FILE' || (base.title === row.title && base.uri === row.uri));
+    return isSame ? { evidenceId: base.evidenceId } : { ...HaveRegisterFlow.getEvidenceBody(row), fileHash: row.type === 'SUPPORT_FILE' ? row.fileHash : null };
+  }) };
+}
+
+/** 재제출을 막는 이유. 없으면 빈 문자열 */
+function getReviseError(version, draft) {
+  if (!draft.file) return '수정한 PDF 파일을 선택해 주세요.';
+  if (draft.file.hash === version.file.hash) return '직전 버전과 같은 파일이에요. 수정한 파일을 선택해 주세요.';
+  if (!core.isText(draft.changeNote || '', 2000)) return '변경 요약을 2,000자 이내로 입력해 주세요.';
+  if (version.revisionRound.source === 'REJECTION') return core.isText(draft.responses.rejection?.response || '', 2000) ? '' : '반려 사유에 대한 답변을 2,000자 이내로 입력해 주세요.';
+  return M.isAllResolved(version, draft.responses) ? '' : '모든 피드백 항목에 반영 여부와 답변을 입력해 주세요.';
+}
+
+/** → docs/api.md 4.7의 multipart */
+function getResubmitForm(version, draft) {
+  const isRejection = version.revisionRound.source === 'REJECTION';
+  const edited = isBasisEdited(version, draft.basis);
+  return {
+    file: HaveRegisterFlow.getPdfFile(draft.file),
+    data: {
+      fileHash: draft.file.hash, changeNote: draft.changeNote.trim(), response: isRejection ? draft.responses.rejection.response.trim() : '',
+      responses: isRejection ? [] : M.getRevisionItems(version).map(item => ({ feedbackItemId: item.feedbackItemId, applied: draft.responses[item.id].applied, response: draft.responses[item.id].response.trim() })),
+      basis: edited ? getBasisBody(version, draft.basis) : null
+    },
+    evidenceFiles: edited ? draft.basis.evidence.filter(row => row.type === 'SUPPORT_FILE' && row.file).map(row => row.file) : null
+  };
+}
 
 function showRevise(work) {
   const v = M.getLatestVersion(work);
-  if (v.status !== 'REVISION_REQUIRED') return showNotice('재제출할 수정 요청이 없어요', '수정 요청을 받은 버전에서만 재제출할 수 있어요.', 'neutral');
+  if (work.ownerId !== serverUser?.userId) return showNotice('작성자의 화면이에요', '수정본은 작성자만 재제출할 수 있어요.', 'neutral');
+  if (v.status !== 'REVISION_REQUIRED' || !v.revisionRound) return showNotice('재제출할 수정 요청이 없어요', '수정 요청을 받은 버전에서만 재제출할 수 있어요.', 'neutral');
   const items = M.getRevisionItems(v);
-  if (!revisionDraft || revisionDraft.versionId !== v.id) revisionDraft = { versionId: v.id, file: null, changeNote: '', responses: {}, basis: M.getBasisDraft(v), basisErrors: {}, basisOpen: false };
+  if (!revisionDraft || revisionDraft.versionId !== v.id) revisionDraft = { versionId: v.id, file: null, changeNote: '', responses: {}, basis: getReviseBasis(v), basisErrors: {}, basisOpen: false };
+  const isRejection = v.revisionRound.source === 'REJECTION';
   const d = revisionDraft, rs = M.getRevisionState(v.revisionRound), changed = M.isBasisChanged(v, d.basis);
   return `<form id="revise-form" class="stack" novalidate style="max-width:820px">
-    ${showNotice(v.revisionRound.source === 'REJECTION' ? '최종 승인자의 반려 사유에 답해 주세요' : '검토자의 보완 요청에 답해 주세요', `보완 기한 ${escapeHtml(v.revisionRound.dueDate)}${rs === 'EXPIRED' ? ' · 기한이 지났어요' : ''} · 재제출한 파일은 v${v.n + 1}로 등록돼요. 근거자료와 AI 사용 신고를 그대로 두면 위험 분석과 이해 확인 답변이 이어지고, 바꾸면 이해 확인 답변을 새로 받아요. 검토자가 다시 평가해요.`, rs === 'EXPIRED' ? 'warning' : 'neutral')}
-    <section class="panel"><div class="panel-head"><h2>피드백별 반영 여부</h2><span class="small muted">${items.length}건 · 모두 답해야 재제출할 수 있어요</span></div><div class="panel-body stack">
+    ${showNotice(isRejection ? '최종 승인자의 반려 사유에 답해 주세요' : '검토자의 보완 요청에 답해 주세요', `${v.revisionRound.dueDate ? `보완 기한 ${escapeHtml(v.revisionRound.dueDate)}${rs === 'EXPIRED' ? ' · 기한이 지났어요' : ''} · ` : ''}재제출한 파일은 v${v.n + 1}로 등록돼요. 근거자료와 AI 사용 신고를 그대로 두면 위험 분석과 이해 확인 답변이 이어지고, 바꾸면 이해 확인 답변을 새로 받아요. 검토자가 다시 평가해요.`, rs === 'EXPIRED' ? 'warning' : 'neutral')}
+    <section class="panel"><div class="panel-head"><h2>${isRejection ? '반려 사유에 대한 답변' : '피드백별 반영 여부'}</h2><span class="small muted">${isRejection ? '답해야' : `${items.length}건 · 모두 답해야`} 재제출할 수 있어요</span></div><div class="panel-body stack">
       ${items.map(item => { const r = d.responses[item.id] || {}; return `<fieldset class="reg-feedback-item" data-response-id="${escapeHtml(item.id)}"><legend>${escapeHtml(item.section)}</legend><p class="reg-feedback-text">${escapeHtml(item.content)}</p>
-        <div class="reg-choices"><label><input type="radio" name="applied-${escapeHtml(item.id)}" value="yes" ${r.applied === true ? 'checked' : ''}><span>반영함</span></label><label><input type="radio" name="applied-${escapeHtml(item.id)}" value="no" ${r.applied === false ? 'checked' : ''}><span>반영 안 함</span></label></div>
-        <label class="field"><span>답변 (반영 내용 또는 반영하지 않은 이유)</span><textarea name="response-${escapeHtml(item.id)}" rows="2" maxlength="1000">${escapeHtml(r.response || '')}</textarea></label></fieldset>`; }).join('')}
+        ${isRejection ? '' : `<div class="reg-choices"><label><input type="radio" name="applied-${escapeHtml(item.id)}" value="yes" ${r.applied === true ? 'checked' : ''}><span>반영함</span></label><label><input type="radio" name="applied-${escapeHtml(item.id)}" value="no" ${r.applied === false ? 'checked' : ''}><span>반영 안 함</span></label></div>`}
+        <label class="field"><span>${isRejection ? '답변 (무엇을 고쳤는지)' : '답변 (반영 내용 또는 반영하지 않은 이유)'}</span><textarea name="response-${escapeHtml(item.id)}" rows="2" maxlength="${isRejection ? 2000 : 1000}">${escapeHtml(r.response || '')}</textarea></label></fieldset>`; }).join('')}
     </div></section>
     <section class="panel"><div class="panel-head"><h2>근거자료 · AI 사용 신고</h2><span class="small muted">선택 · 바꾸면 이해 확인을 다시 받아요</span></div><div class="panel-body stack">
       <div id="basis-state">${showBasisState(v, changed)}</div>
@@ -62,20 +111,20 @@ addHandler('submit', event => { const form = event.target; return !!(form.id ===
   const form = event.target;
   event.preventDefault(); setRevisionFromPage();
   const work = getCurrentWork();
-  try {
-    const base = M.getLatestVersion(work), be = M.getBasisErrors(revisionDraft.basis);
-    revisionDraft.basisErrors = be;
-    if (Object.keys(be).length) { revisionDraft.basisOpen = true; render(); V.showError($('#revise-form'), Object.values(be)[0]); return; }
-    const changed = M.isBasisChanged(base, revisionDraft.basis);
-    if (!(await confirmDialog('수정본을 재제출할까요?', changed
-      ? `새 버전 v${base.n + 1}로 등록돼요. 근거자료·AI 사용 신고가 바뀌어 이해 확인 답변을 다시 제출해야 하고, 검토자 알림은 답변 제출 뒤에 가요.`
-      : `새 버전 v${base.n + 1}로 등록되고 검토자에게 알림이 가요.`, '재제출', '취소'))) return;
-    const next = M.resubmit(state, work.id, revisionDraft);
-    if (await persist(next)) {
-      dirty = false; revisionDraft = null;
-      if (changed) { answerDraft = null; questionIndex = 0; await go(getWorkRoute(work, 'challenge'), true); showToast('수정본을 재제출했어요. 근거가 바뀌어 이해 확인 답변을 다시 받아요.'); }
-      else { await go(getWorkRoute(work), true); showToast('수정본을 재제출했어요. 다시 검토를 기다려 주세요.'); }
-    }
-  } catch (error) { V.showError(form, error.message); }
-  return;
+  const base = M.getLatestVersion(work), be = M.getBasisErrors(revisionDraft.basis);
+  revisionDraft.basisErrors = be;
+  if (Object.keys(be).length) { revisionDraft.basisOpen = true; render(); V.showError($('#revise-form'), Object.values(be)[0]); return; }
+  const problem = getReviseError(base, revisionDraft);
+  if (problem) { V.showError(form, problem); return; }
+  const changed = M.isBasisChanged(base, revisionDraft.basis);
+  if (!(await confirmDialog('수정본을 재제출할까요?', changed
+    ? `새 버전 v${base.n + 1}로 등록돼요. 근거자료·AI 사용 신고가 바뀌어 이해 확인 답변을 다시 제출해야 하고, 검토자 알림은 답변 제출 뒤에 가요.`
+    : `새 버전 v${base.n + 1}로 등록되고 검토자에게 알림이 가요.`, '재제출', '취소'))) return;
+  const body = getResubmitForm(base, revisionDraft);
+  const out = await runCommand(() => HaveWorkApi.resubmit(work.workId, body), { form });
+  if (out) {
+    revisionDraft = null;
+    if (out.basisChanged) { answerDraft = null; questionIndex = 0; await go(getWorkRoute(work, 'challenge'), true); showToast('수정본을 재제출했어요. 근거가 바뀌어 이해 확인 답변을 다시 받아요.'); }
+    else { await go(getWorkRoute(work), true); showToast('수정본을 재제출했어요. 다시 검토를 기다려 주세요.'); }
+  }
 });
