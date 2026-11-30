@@ -35,7 +35,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-/** 2단계에 더한 검토 진입점 (docs/api.md 5.4 · 5.6, 묶음 2). */
+/** 2단계에 더한 검토 진입점 (docs/api.md 5.4 · 5.6 · 5.10 · 5.12, 묶음 2 · 3). */
 @WebMvcTest(ReviewRequestController.class)
 class ReviewRequestControllerTest {
 
@@ -97,6 +97,38 @@ class ReviewRequestControllerTest {
                 .andExpect(jsonPath("$[0].challengeId").value(71))
                 .andExpect(jsonPath("$[0].response.answer").value("쓰는 중"))
                 .andExpect(jsonPath("$[0].response.submittedAt").isEmpty());
+    }
+
+    @Test
+    void 검토_임시_저장은_PUT이다() throws Exception {
+        when(reviewService.saveReviewDraft(eq(31L), any())).thenReturn(getInfo(RequestState.IN_REVIEW));
+        mvc.perform(put("/api/review-requests/31/review/draft").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"evaluations\":[{\"challengeId\":71,\"score\":2,\"reason\":\"\",\"critical\":false}],\"checks\":[{\"itemId\":1,\"checked\":true}],\"memo\":\"\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("IN_REVIEW"));
+    }
+
+    @Test
+    void 수정_요청은_200이고_보완_항목과_기한을_넘긴다() throws Exception {
+        when(reviewService.requestRevision(eq(31L), any())).thenReturn(getInfo(RequestState.CLOSED));
+        mvc.perform(post("/api/review-requests/31/review/revision-request").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"evaluations\":[],\"checks\":[],\"memo\":\"메모\",\"feedbackItems\":[{\"targetSection\":\"3장 2절\",\"content\":\"출처 표기가 빠졌어요.\"}],\"dueDate\":\"2026-12-02\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("CLOSED"));
+        ArgumentCaptor<have.review.service.RevisionForm> form = ArgumentCaptor.forClass(have.review.service.RevisionForm.class);
+        org.mockito.Mockito.verify(reviewService).requestRevision(eq(31L), form.capture());
+        org.junit.jupiter.api.Assertions.assertEquals("3장 2절", form.getValue().getFeedbackItems().get(0).getTargetSection());
+        org.junit.jupiter.api.Assertions.assertEquals(LocalDate.of(2026, 12, 2), form.getValue().getDueDate());
+        org.junit.jupiter.api.Assertions.assertEquals("메모", form.getValue().getMemo());
+    }
+
+    @Test
+    void 수정_요청의_오류는_칸별로_모두_온다() throws Exception {
+        when(reviewService.requestRevision(eq(31L), any())).thenThrow(ApiException.badRequest("보완 요청 항목을 한 개 이상, 대상 구간과 내용을 함께 적어 주세요.",
+                Map.of("feedbackItems", "보완 요청 항목을 한 개 이상, 대상 구간과 내용을 함께 적어 주세요.", "dueDate", "보완 기한을 오늘 이후 날짜로 선택해 주세요.")));
+        mvc.perform(post("/api/review-requests/31/review/revision-request").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.dueDate").value("보완 기한을 오늘 이후 날짜로 선택해 주세요."));
     }
 
     @Test

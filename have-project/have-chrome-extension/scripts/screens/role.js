@@ -15,7 +15,7 @@ function showRoleScreen(mode, work, n) {
   else {
     const version = n ? M.getVersion(work, n) : M.getLatestVersion(work);
     if (isReview && version.status === 'IN_REVIEW' && (!reviewDraft || reviewDraft.versionId !== version.id)) {
-      reviewDraft = { versionId: version.id, evaluations: version.request.challenges.map(() => null), checks: M.CHECKLIST.map(() => false), memo: '', feedbackItems: [{ section: '', content: '' }], dueDate: core.getDateAfter(3) };
+      reviewDraft = getReviewDraft(version);
     }
     // 승인 조건은 서버가 계산한 값이다(approval-api.js의 로더가 approvalCase.conditions에 둔다)
     const conditions = !isReview && version.status === 'APPROVAL_PENDING' ? (version.approvalCase?.conditions || null) : null;
@@ -45,6 +45,7 @@ async function runRoleDecision(event) {
     if (!out) return;
     if (typeof out.run !== 'function') { V.showError(form, '이 결정은 아직 서버에 연결되지 않았어요.'); return; }
     if (await runCommand(out.run, { message: out.message, form })) { reviewDraft = null; out.done?.(); }
+    else if (Object.keys(commandError?.fields || {}).length > 1 && form.isConnected) V.showError(form, Object.values(commandError.fields).join(' '));   // 모자란 조건을 모두 보여 준다
   } catch (error) { V.showError(form, error.message); }
   finally { roleSubmitting = false; }
 }

@@ -55,7 +55,7 @@ class ReviewServiceTest {
         f = new ReviewFixture();
         f.putVersion(21L, 1, WorkStatus.SUBMITTED);
         requestService = new ReviewRequestService(f.works, f.authorization, f.reviews, f.query, CLOCK);
-        service = new ReviewService(f.works, f.auditLog, f.reviews, f.query);
+        service = new ReviewService(f.works, f.auditLog, f.reviews, f.query, CLOCK);
         // 보통 위험(5점) → 과제 2개, 4점 중 3점
         new RiskService(f.works, f.auditLog, f.reviews, f.query).assessRisk(21L, new RiskForm(2, 2, 1, 0, "근거"));
         requestId = requestService.requestReview(21L, new ReviewRequestForm(REVIEWER, APPROVER, null, TODAY)).getRequestId();
@@ -180,12 +180,12 @@ class ReviewServiceTest {
         String again = service.getReviewDigest(f.works.getReviewTarget(21L), f.reviews.getChallenges(requestId),
                 f.reviews.getChallenges(requestId).stream()
                         .map(c -> f.reviews.getEvaluation(f.reviews.getResponse(c.getChallengeId()).getResponseId())).toList(),
-                f.reviews.getChecklistItems(), java.util.Map.of(1L, true, 2L, true, 3L, true, 4L, true), MEMO, ReviewDecision.PASS);
+                f.reviews.getChecklistItems(), java.util.Map.of(1L, true, 2L, true, 3L, true, 4L, true), MEMO, ReviewDecision.PASS, List.of());
         assertEquals(digest, again);
         String other = service.getReviewDigest(f.works.getReviewTarget(21L), f.reviews.getChallenges(requestId),
                 f.reviews.getChallenges(requestId).stream()
                         .map(c -> f.reviews.getEvaluation(f.reviews.getResponse(c.getChallengeId()).getResponseId())).toList(),
-                f.reviews.getChecklistItems(), java.util.Map.of(1L, true, 2L, true, 3L, true, 4L, true), "다른 메모", ReviewDecision.PASS);
+                f.reviews.getChecklistItems(), java.util.Map.of(1L, true, 2L, true, 3L, true, 4L, true), "다른 메모", ReviewDecision.PASS, List.of());
         assertFalse(digest.equals(other));
     }
 
@@ -222,6 +222,115 @@ class ReviewServiceTest {
         service.startReview(requestId);
         f.setLogin(APPROVER);
         assertEquals(HttpStatus.FORBIDDEN, assertThrows(ApiException.class, () -> service.submitReview(requestId, passForm())).getStatus());
+    }
+
+    // ── B15 검토 임시 저장 (묶음 3) ──
+
+    @Test
+    void 임시_저장은_채운_만큼만_남기고_상태를_바꾸지_않는다() {
+        service.startReview(requestId);
+        ReviewRequestInfo info = service.saveReviewDraft(requestId, new ReviewForm(
+                List.of(new ReviewForm.EvaluationInput(challengeIds.get(0), 1, "", null),
+                        new ReviewForm.EvaluationInput(challengeIds.get(1), null, "점수를 안 골랐어요", false)),
+                List.of(new ReviewForm.CheckInput(2L, true)), "쓰는 중"));
+        assertEquals(ReviewState.IN_PROGRESS, info.getReview().getState());
+        assertEquals("쓰는 중", info.getReview().getMemo());
+        assertEquals(List.of(false, true, false, false), info.getReview().getChecks().stream().map(ReviewRequestInfo.CheckInfo::isChecked).toList());
+        assertNull(info.getReview().getFeedback());
+        assertEquals(WorkStatus.IN_REVIEW, f.getStatus(21L));
+
+        List<ChallengeInfo> challenges = requestService.getChallenges(requestId);
+        assertEquals(1, challenges.get(0).getEvaluation().getScore());
+        assertEquals("", challenges.get(0).getEvaluation().getReason());
+        assertNull(challenges.get(1).getEvaluation(), "점수를 고르지 않은 평가는 저장하지 않는다");
+        f.setLogin(AUTHOR);
+        assertNull(requestService.getChallenges(requestId).get(0).getEvaluation(), "작성자는 검토가 끝나기 전에 평가를 보지 못한다");
+
+        // 점수를 다시 비우면 저장해 둔 평가가 지워지고, 이어서 통과할 수 있다
+        f.setLogin(REVIEWER);
+        service.saveReviewDraft(requestId, new ReviewForm(List.of(), List.of(), null));
+        assertNull(requestService.getChallenges(requestId).get(0).getEvaluation());
+        assertEquals(RequestState.CLOSED, service.submitReview(requestId, passForm()).getState());
+    }
+
+    @Test
+    void 임시_저장은_점수_범위와_길이를_보고_검토자만_검토_중에만_한다() {
+        assertEquals(HttpStatus.CONFLICT, assertThrows(ApiException.class, () -> service.saveReviewDraft(requestId, passForm())).getStatus());
+        service.startReview(requestId);
+        ApiException range = assertThrows(ApiException.class, () -> service.saveReviewDraft(requestId, form(List.of(3), false, true, MEMO)));
+        assertEquals("모든 답변에 점수(0~2)와 근거를 입력해 주세요.", range.getFields().get("evaluations"));
+        ApiException memo = assertThrows(ApiException.class,
+                () -> service.saveReviewDraft(requestId, new ReviewForm(null, null, "가".repeat(2001))));
+        assertEquals("검토 메모를 2,000자 이내로 적어 주세요.", memo.getFields().get("memo"));
+        f.setLogin(AUTHOR);
+        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ApiException.class, () -> service.saveReviewDraft(requestId, passForm())).getStatus());
+    }
+
+    // ── B13 수정 요청 (묶음 3) ──
+
+    private RevisionForm revisionForm() {
+        return new RevisionForm(List.of(new ReviewForm.EvaluationInput(challengeIds.get(0), 1, "근거 설명이 부족해요.", false)),
+                List.of(new ReviewForm.CheckInput(1L, true)), " 3장의 출처를 보완해 주세요. ",
+                List.of(new RevisionForm.FeedbackInput(" 3장 2절 ", " 출처 표기가 빠졌어요. "), new RevisionForm.FeedbackInput("5장", "수치를 확인해 주세요.")),
+                TODAY);
+    }
+
+    @Test
+    void 수정을_요청하면_보완_항목과_수정_회차를_남기고_REVISION_REQUIRED가_된다() {
+        service.startReview(requestId);
+        ReviewRequestInfo info = service.requestRevision(requestId, revisionForm());
+
+        assertEquals(RequestState.CLOSED, info.getState());
+        ReviewRequestInfo.ReviewInfo review = info.getReview();
+        assertEquals(ReviewState.COMPLETED, review.getState());
+        assertEquals(64, review.getReviewDigest().length());
+        assertEquals(ReviewDecision.REVISION_REQUIRED, review.getFeedback().getDecision());
+        assertEquals("1/4점 · 치명 오류 없음", review.getFeedback().getEvaluationSummary());
+        assertEquals("3장의 출처를 보완해 주세요.", review.getFeedback().getComment());
+        assertEquals(List.of("3장 2절", "5장"), review.getFeedback().getItems().stream().map(ReviewRequestInfo.FeedbackItemInfo::getTargetSection).toList());
+        assertEquals("출처 표기가 빠졌어요.", review.getFeedback().getItems().get(0).getContent());
+        assertEquals(1, review.getChecks().stream().filter(ReviewRequestInfo.CheckInfo::isChecked).count());
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(f.works);
+        order.verify(f.works).createRevision(21L, review.getReviewId(), null, TODAY);
+        order.verify(f.works).setWorkStatus(WORK, WorkStatus.REVISION_REQUIRED, "보완 항목 2건 · 기한 2026-11-30");
+        assertEquals(WorkStatus.REVISION_REQUIRED, f.getStatus(21L));
+
+        // 04 · 02가 보는 결과
+        assertEquals(ReviewDecision.REVISION_REQUIRED, service.getConfirmedResult(21L).getDecision());
+        assertFalse(service.isPassed(21L));
+        assertEquals(2, service.getFeedbackItems(review.getReviewId()).size());
+    }
+
+    @Test
+    void 보완_항목이나_기한이나_메모가_틀리면_400이고_사유를_모두_담는다() {
+        service.startReview(requestId);
+        ApiException e = assertThrows(ApiException.class,
+                () -> service.requestRevision(requestId, new RevisionForm(null, null, " ", List.of(), TODAY.minusDays(1))));
+        assertEquals(HttpStatus.BAD_REQUEST, e.getStatus());
+        assertEquals("보완 요청 항목을 한 개 이상, 대상 구간과 내용을 함께 적어 주세요.", e.getMessage());
+        assertEquals("보완 기한을 오늘 이후 날짜로 선택해 주세요.", e.getFields().get("dueDate"));
+        assertEquals("검토 메모를 2,000자 이내로 적어 주세요.", e.getFields().get("memo"));
+        for (RevisionForm.FeedbackInput bad : List.of(new RevisionForm.FeedbackInput("", "내용"), new RevisionForm.FeedbackInput("3장", " "),
+                new RevisionForm.FeedbackInput("가".repeat(101), "내용"), new RevisionForm.FeedbackInput("3장", "가".repeat(1001)))) {
+            assertNotNull(assertThrows(ApiException.class,
+                    () -> service.requestRevision(requestId, new RevisionForm(null, null, MEMO, List.of(bad), TODAY))).getFields().get("feedbackItems"));
+        }
+        assertEquals(WorkStatus.IN_REVIEW, f.getStatus(21L));
+        verify(f.works, never()).createRevision(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void 수정_요청도_검토를_시작한_지정_검토자만_한다() {
+        assertEquals(HttpStatus.CONFLICT, assertThrows(ApiException.class, () -> service.requestRevision(requestId, revisionForm())).getStatus());
+        service.startReview(requestId);
+        f.setLogin(OTHER_REVIEWER);
+        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ApiException.class, () -> service.requestRevision(requestId, revisionForm())).getStatus());
+        f.setLogin(REVIEWER);
+        service.requestRevision(requestId, revisionForm());
+        ApiException again = assertThrows(ApiException.class, () -> service.requestRevision(requestId, revisionForm()));
+        assertEquals("검토를 시작한 버전만 결정할 수 있어요.", again.getMessage());
     }
 
     // ── IReviewResult (04가 부름) ──

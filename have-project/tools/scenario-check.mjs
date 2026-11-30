@@ -4,14 +4,19 @@
 //   2) 다른 창에서:    cd have-project && node tools/scenario-check.mjs   (Node 20 이상)
 //
 // 옵션:  --base http://localhost:8080   서버 주소
+//        --files ../.have-data/files    서버의 파일 폴더(S6에서 저장된 파일을 바꿔 봄). 기본은 이 저장소의 .have-data/files
 //        --only S11                     한 시나리오만
 // 점검용 작업이 서버에 남는다(제목이 "점검 …"). stub 프로필은 서버를 껐다 켜면 사라진다.
 import { createHash, randomUUID } from 'node:crypto';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
 const getOption = name => args.includes(name) ? args[args.indexOf(name) + 1] : null;
 const BASE = getOption('--base') || 'http://localhost:8080';
 const ONLY = getOption('--only');
+const FILES = getOption('--files') || path.join(path.dirname(fileURLToPath(import.meta.url)), '../.have-data/files');
 const PASSWORD = 'have-demo-1128';
 const USERS = { author: 'haneul@have.test', reviewer: 'jieun@have.test', approver: 'seoyeon@have.test', outsider: 'dohyun@have.test' };
 const IDS = { author: 1, reviewer: 2, approver: 4 };
@@ -90,12 +95,19 @@ async function createAnswered(title) {
   await call('author', 'POST', `/api/review-requests/${work.requestId}/answers/submit`, { body: { answers: challenges.map(c => ({ challengeId: c.challengeId, answer: ANSWER, confidence: 'HIGH' })) } });
   return { ...work, challenges };
 }
-async function createApproved(title) {
-  const work = await createAnswered(title), { challenges } = work;
+async function createInReview(title) {
+  const work = await createAnswered(title);
   const started = await call('reviewer', 'POST', `/api/review-requests/${work.requestId}/review/start`);
-  await call('reviewer', 'POST', `/api/review-requests/${work.requestId}/review/submit`, { body: {
-    evaluations: challenges.map(c => ({ challengeId: c.challengeId, score: 2, reason: '정확히 설명했어요.', critical: false })),
-    checks: started.request.review.checks.map(c => ({ itemId: c.itemId, checked: true })), memo: '확인했어요.' } });
+  return { ...work, review: { evaluations: work.challenges.map(c => ({ challengeId: c.challengeId, score: 2, reason: '정확히 설명했어요.', critical: false })),
+    checks: started.request.review.checks.map(c => ({ itemId: c.itemId, checked: true })), memo: '확인했어요.' } };
+}
+async function createPassed(title) {
+  const work = await createInReview(title);
+  await call('reviewer', 'POST', `/api/review-requests/${work.requestId}/review/submit`, { body: work.review });
+  return work;
+}
+async function createApproved(title) {
+  const work = await createPassed(title);
   const approvalCase = await call('approver', 'GET', `/api/versions/${work.versionId}/approval-case`);
   await call('approver', 'POST', `/api/approval-cases/${approvalCase.caseId}/approve`, { body: { expectedRevision: approvalCase.revision }, headers: { 'Idempotency-Key': randomUUID() } });
   return work;
@@ -104,7 +116,7 @@ async function createApproved(title) {
 // ── 시나리오 ──────────────────────────────────────────────────
 const SCENARIOS = {
   // S1 정상 흐름 — 묶음 1: 등록에서 검토 요청까지 (나머지는 묶음 2 ~ 4에서 더한다)
-  S1: ['정상 흐름 (등록 → 검토 요청)', async () => {
+  S1: ['정상 흐름', async () => {
     const pdf = createPdf(), hash = getSha256(pdf), title = `점검 S1 ${randomUUID().slice(0, 8)}`;
     const users = await call('author', 'GET', '/api/users');
     check('사용자 찾기에 본인이 없다', users.length >= 2 && users.every(u => u.userId !== IDS.author));
@@ -145,6 +157,21 @@ const SCENARIOS = {
     const download = await send('reviewer', 'GET', `/api/versions/${versionId}/file`);
     checkEqual('검토자가 받은 PDF의 해시가 등록한 파일과 같다', [download.status, download.headers.get('content-type'), getSha256(download.body)], [200, 'application/pdf', hash]);
     checkRejected('구성원이 아니면 파일을 열 수 없다(403)', await send('outsider', 'GET', `/api/versions/${versionId}/file`), 403, '이 작업의 구성원만 파일을 열 수 있어요.');
+
+    // 이해 확인 → 검토 (묶음 2 · 3)
+    const requestPath = `/api/review-requests/${request.body.requestId}`;
+    const challenges = await call('author', 'GET', `${requestPath}/challenges`);
+    const answered = await send('author', 'POST', `${requestPath}/answers/submit`, { body: { answers: challenges.map(c => ({ challengeId: c.challengeId, answer: ANSWER, confidence: 'HIGH' })) } });
+    const getStatus = async () => (await call('author', 'GET', `/api/works/${workId}`)).versions[0].status;
+    checkEqual('답변을 제출하면 검토 대기', [answered.status, await getStatus()], [200, 'REVIEW_PENDING']);
+    check('내게 온 검토 요청에 보인다', (await call('reviewer', 'GET', '/api/review-requests?assignee=me')).some(r => r.requestId === request.body.requestId));
+    const started = await send('reviewer', 'POST', `${requestPath}/review/start`);
+    checkEqual('검토를 시작하면 검토 중', [started.status, started.body.halted, await getStatus()], [200, false, 'IN_REVIEW']);
+    const review = { evaluations: challenges.map(c => ({ challengeId: c.challengeId, score: 2, reason: '정확히 설명했어요.', critical: false })), checks: started.body.request.review.checks.map(c => ({ itemId: c.itemId, checked: true })), memo: '확인했어요.' };
+    const draft = await send('reviewer', 'PUT', `${requestPath}/review/draft`, { body: { ...review, memo: '쓰는 중' } });
+    checkEqual('검토를 임시 저장해도 검토 중', [draft.status, draft.body.review.memo, await getStatus()], [200, '쓰는 중', 'IN_REVIEW']);
+    const passed = await send('reviewer', 'POST', `${requestPath}/review/submit`, { body: review });
+    checkEqual('검토를 통과하면 승인 대기', [passed.status, passed.body.review.feedback.decision, await getStatus()], [200, 'PASS', 'APPROVAL_PENDING']);
   }],
 
   // S5 요청 취소 (묶음 2)
@@ -173,6 +200,36 @@ const SCENARIOS = {
     const started = await createAnswered('점검 S5 시작됨');
     await call('reviewer', 'POST', `/api/review-requests/${started.requestId}/review/start`);
     checkRejected('검토가 시작되면 취소할 수 없다(409)', await send('author', 'POST', `/api/review-requests/${started.requestId}/cancel`, { body: { reason: '사유' } }), 409, '검토가 시작되기 전에만 요청을 취소할 수 있어요.');
+  }],
+
+  // S6 저장된 파일을 바꾼 뒤 검토 시작 (묶음 3)
+  S6: ['저장된 파일이 바뀐 작업의 검토 시작', async () => {
+    const work = await createAnswered('점검 S6');
+    const folder = path.join(FILES, `w${work.workId}`, 'v1');
+    let target = null;
+    try { target = (await readdir(folder, { withFileTypes: true })).find(f => f.isFile())?.name; } catch {}
+    if (!target || getSha256(await readFile(path.join(folder, target))) !== getSha256(work.pdf)) { check('서버의 파일 폴더를 찾았다(--files)', false, folder); return; }
+    await writeFile(path.join(folder, target), Buffer.concat([work.pdf, Buffer.from('x')]));
+    const started = await send('reviewer', 'POST', `/api/review-requests/${work.requestId}/review/start`);
+    checkEqual('검토를 시작하지 않고 중지를 알린다', [started.status, started.body.halted, started.body.message, started.body.request.review.state], [200, true, '등록된 파일의 해시가 등록 당시 값과 달라요.', 'HALTED']);
+    checkEqual('버전은 검토 대기 그대로', (await call('author', 'GET', `/api/works/${work.workId}`)).versions[0].status, 'REVIEW_PENDING');
+    checkEqual('HALT_REVIEW 이력이 남는다', (await call('reviewer', 'GET', `/api/works/${work.workId}/history`))[0].action, 'HALT_REVIEW');
+    await writeFile(path.join(folder, target), work.pdf);
+    const again = await send('reviewer', 'POST', `/api/review-requests/${work.requestId}/review/start`);
+    checkEqual('파일을 되돌리면 검토를 시작할 수 있다', [again.status, again.body.halted], [200, false]);
+  }],
+
+  // S10 권한과 중복 요청 — 묶음 3: 검토 (승인은 묶음 4에서 더한다)
+  S10: ['권한과 중복 요청', async () => {
+    const work = await createAnswered('점검 S10');
+    const base = `/api/review-requests/${work.requestId}/review`;
+    checkRejected('작성자는 자기 작업을 검토할 수 없다(403)', await send('author', 'POST', `${base}/start`), 403, '이 버전의 지정 검토자만 할 수 있어요.');
+    checkRejected('최종 승인자도 검토할 수 없다(403)', await send('approver', 'POST', `${base}/start`), 403, '이 버전의 지정 검토자만 할 수 있어요.');
+    checkRejected('구성원이 아니면 작업을 볼 수 없다(403)', await send('outsider', 'GET', `/api/works/${work.workId}`), 403, '이 작업의 구성원만 볼 수 있어요.');
+    checkRejected('구성원이 아니면 과제를 볼 수 없다(403)', await send('outsider', 'GET', `/api/review-requests/${work.requestId}/challenges`), 403, '이 작업에 대한 권한이 없어요.');
+    checkRejected('토큰이 없으면 401', await send(null, 'GET', `/api/works/${work.workId}`), 401, '로그인이 필요해요.');
+    await call('reviewer', 'POST', `${base}/start`);
+    checkRejected('검토 시작을 두 번 하면 409', await send('reviewer', 'POST', `${base}/start`), 409, '검토를 시작할 수 있는 상태가 아니에요.');
   }],
 
   // S11 입력 오류 — 묶음 1: 등록에서 나는 것 (답변 · 점수는 묶음 2 · 3에서 더한다)
@@ -205,6 +262,16 @@ const SCENARIOS = {
     const challenges = await call('author', 'GET', `/api/review-requests/${requested.requestId}/challenges`);
     checkRejected('답변이 20자 미만이면 400', await send('author', 'POST', `/api/review-requests/${requested.requestId}/answers/submit`, { body: { answers: challenges.map(c => ({ challengeId: c.challengeId, answer: '짧아요', confidence: 'HIGH' })) } }), 400, '1번 답변을 20자 이상 입력해 주세요.');
     checkRejected('검토 요청 뒤에 근거를 더하면 409', await send('author', 'POST', `${base}/evidences`, { form: getForm([['data', { type: 'REFERENCE', title: '책', uri: '' }]]) }), 409, '검토 요청 뒤에는 근거자료를 바꿀 수 없어요.');
+
+    const reviewing = await createInReview('점검 S11 검토'), reviewBase = `/api/review-requests/${reviewing.requestId}/review`;
+    const getReview = values => ({ body: { ...reviewing.review, ...values } });
+    const low = await send('reviewer', 'POST', `${reviewBase}/submit`, getReview({ evaluations: reviewing.review.evaluations.map(e => ({ ...e, score: 1 })), checks: [] }));
+    checkRejected('점수가 모자라면 400', low, 400, '통과하려면 4점 중 3점 이상이어야 해요 (위험 보통).');
+    checkEqual('모자란 사유를 모두 담는다', Object.keys(low.body.fields).sort(), ['checks', 'score']);
+    checkRejected('점수 범위를 벗어나면 400', await send('reviewer', 'PUT', `${reviewBase}/draft`, getReview({ evaluations: [{ ...reviewing.review.evaluations[0], score: 3 }] })), 400, '모든 답변에 점수(0~2)와 근거를 입력해 주세요.');
+    checkRejected('치명 오류가 있으면 통과할 수 없다(400)', await send('reviewer', 'POST', `${reviewBase}/submit`, getReview({ evaluations: reviewing.review.evaluations.map(e => ({ ...e, critical: true })) })), 400, '치명 오류가 있는 답변이 있으면 통과할 수 없어요.');
+    checkRejected('보완 항목이 없는 수정 요청은 400', await send('reviewer', 'POST', `${reviewBase}/revision-request`, getReview({ feedbackItems: [], dueDate: getDate(2) })), 400, '보완 요청 항목을 한 개 이상, 대상 구간과 내용을 함께 적어 주세요.');
+    checkRejected('보완 기한이 지났으면 400', await send('reviewer', 'POST', `${reviewBase}/revision-request`, getReview({ feedbackItems: [{ targetSection: '3장', content: '보완' }], dueDate: getDate(-1) })), 400, '보완 기한을 오늘 이후 날짜로 선택해 주세요.');
 
     const approved = await createApproved('점검 S11 새 버전');
     const next = `/api/works/${approved.workId}/versions`;

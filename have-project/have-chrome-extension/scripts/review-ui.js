@@ -59,7 +59,7 @@
     const rule = M.getGateRule(M.getVersionLevel(version));
     const total = r.evaluations.reduce((s, e) => s + (e?.score || 0), 0);
     return `<section class="panel"><header class="panel-head"><h2>검토 결과</h2>${r.decision === 'PASS' ? showBadge('검토 통과', 'success') : showBadge('수정 요청', 'warning')}</header>
-      <div class="panel-body stack"><dl class="definition"><dt>검토자</dt><dd>${escapeHtml(r.actor)}</dd><dt>결정 시각</dt><dd>${escapeHtml(getTimeText(r.decidedAt))}</dd>
+      <div class="panel-body stack"><dl class="definition"><dt>검토자</dt><dd>${escapeHtml(r.actor)}</dd><dt>결정 시각</dt><dd>${escapeHtml(getTimeText(r.decidedAt)) || '—'}</dd>
         <dt>평가 점수</dt><dd>${total} / ${rule.maxScore}점 (기준 ${rule.minScore}점)${r.evaluations.some(e => e?.critical) ? ' · 치명 오류 있음' : ''}</dd>
         <dt>체크리스트</dt><dd>${r.checks.filter(Boolean).length} / ${r.checks.length}</dd><dt>검토 메모</dt><dd class="review-answer">${escapeHtml(r.memo)}</dd>
         ${r.feedbackItems.map((f, i) => `<dt>보완 ${i + 1} · ${escapeHtml(f.section)}</dt><dd class="review-answer">${escapeHtml(f.content)}</dd>`).join('')}
@@ -104,7 +104,8 @@
         <ul class="review-blockers" data-review-blockers aria-live="polite" ${blockers.length ? '' : 'hidden'}>${blockers.map(b => `<li>${escapeHtml(b)}</li>`).join('')}</ul>
         <p class="review-error" role="alert" tabindex="-1" hidden></p>
         <div class="review-actions row wrap"><button type="submit" class="btn primary" name="decision" value="PASS" data-review-pass ${blockers.length ? 'disabled' : ''}>${showIcon('check')}검토 통과</button>
-          <button type="submit" class="btn" name="decision" value="REVISION_REQUIRED">수정 요청</button></div>
+          <button type="submit" class="btn" name="decision" value="REVISION_REQUIRED">수정 요청</button>
+          <button type="button" class="btn" data-action="save-review">임시 저장</button></div>
         <p class="small muted">검토 통과는 등급별 기준 점수 이상, 치명 오류 없음, 체크리스트 4/4일 때만 누를 수 있어요.</p>
       </section>
     </form>`;

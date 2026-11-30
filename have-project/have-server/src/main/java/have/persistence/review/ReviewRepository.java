@@ -119,6 +119,11 @@ public class ReviewRepository extends Repository<ReviewRequest> {
         return impl.getById(Evaluation.class, responseId);
     }
 
+    /** 그 답변의 평가를 지운다(임시 저장한 점수를 다시 비웠을 때) */
+    public void deleteEvaluation(long responseId) {
+        impl.delete(Evaluation.class, Map.of("response_id", responseId));
+    }
+
     // ── 검토 회차 · 체크리스트 · 판정 ──
 
     public Review saveReview(Review review) {

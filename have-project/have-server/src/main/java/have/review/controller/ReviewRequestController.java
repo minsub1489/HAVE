@@ -15,6 +15,7 @@ import have.review.service.ReviewRequestForm;
 import have.review.service.ReviewRequestInfo;
 import have.review.service.ReviewRequestService;
 import have.review.service.ReviewService;
+import have.review.service.RevisionForm;
 import have.review.service.StartReviewResult;
 
 import org.springframework.http.HttpStatus;
@@ -29,7 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 검토 요청 · 이해 확인 · 검토 진입점 (클래스 다이어그램 v3의 ReviewRequestController, docs/api.md 5절). 담당 B, B5 ~ B8.
- * 취소 · 답변 임시 저장(5.4 · 5.6)은 2단계 묶음 2(B15)에서 더했다.
+ * 취소 · 답변 임시 저장(5.4 · 5.6)은 묶음 2, 검토 임시 저장 · 수정 요청(5.10 · 5.12)은 묶음 3에서 더했다(B13 · B15).
  */
 @RestController
 public class ReviewRequestController {
@@ -95,10 +96,22 @@ public class ReviewRequestController {
         return reviewService.startReview(requestId);
     }
 
+    /** 5.10 검토 임시 저장 */
+    @PutMapping("/api/review-requests/{requestId}/review/draft")
+    public ReviewRequestInfo saveReviewDraft(@PathVariable long requestId, @RequestBody ReviewForm form) {
+        return reviewService.saveReviewDraft(requestId, form);
+    }
+
     /** 5.11 검토 통과 */
     @PostMapping("/api/review-requests/{requestId}/review/submit")
     public ReviewRequestInfo submitReview(@PathVariable long requestId, @RequestBody ReviewForm form) {
         return reviewService.submitReview(requestId, form);
+    }
+
+    /** 5.12 수정 요청 */
+    @PostMapping("/api/review-requests/{requestId}/review/revision-request")
+    public ReviewRequestInfo requestRevision(@PathVariable long requestId, @RequestBody RevisionForm form) {
+        return reviewService.requestRevision(requestId, form);
     }
 
     private static Set<RequestState> getStates(String state) {
