@@ -1,0 +1,48 @@
+package have.audit;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+
+import have.common.HashTool;
+import have.common.code.AuditAction;
+import have.persistence.audit.HistoryRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+@Service
+public class AuditLogService implements IAuditLog {
+
+    private final HistoryRepository history;
+    private final Clock clock;
+    private final TransactionLock workLock = new TransactionLock();
+
+    @Autowired
+    public AuditLogService(HistoryRepository history) {
+        this(history, Clock.systemUTC());
+    }
+
+    AuditLogService(HistoryRepository history, Clock clock) {
+        this.history = history;
+        this.clock = clock;
+    }
+
+    @Override
+    public void record(long workId, Long actorId, AuditAction action, AuditPayload payload) {
+        Integer versionNo = payload.getVersionNo();
+        if (versionNo != null && versionNo <= 0) {
+            throw new IllegalArgumentException("감사 이벤트의 버전 번호는 양수여야 합니다.");
+        }
+
+        workLock.withLock(workId, () -> {
+            AuditEvent latest = history.getLatestByWork(workId);
+            String prevHash = latest == null ? HashTool.ZERO_HASH : latest.getEventHash();
+            // PostgreSQL TIMESTAMP에 저장되는 정밀도로 맞춰 읽은 행에서도 같은 해시가 나오게 한다.
+            Instant occurredAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
+            String reason = payload.getReason();
+            String hash = AuditEventHash.getHash(prevHash, workId, versionNo, actorId, action, reason, occurredAt);
+            // (work_id, version_no)의 소속은 저장할 때 스키마의 복합 외래 키가 확인한다.
+            return history.save(new AuditEvent(null, workId, versionNo, actorId, action, reason, occurredAt, prevHash, hash));
+        });
+    }
+}
