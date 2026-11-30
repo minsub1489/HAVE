@@ -31,14 +31,6 @@ class AuditPersistenceTest {
     private final HistoryRepository history = new HistoryRepository(store);
 
     @Test
-    void 감사와_알림_대응이_stub에서_공통_저장_계약을_따른다() {
-        assertInsertRoundTrip(store, auditMapping,
-                new AuditEvent(null, 12L, 1, null, AuditAction.VERIFY, null, AT, HashTool.ZERO_HASH, FIRST_HASH));
-        assertInsertRoundTrip(store, notificationMapping,
-                new Notification(null, 2L, 21L, NotificationType.REVIEW_REQUESTED, AT, null));
-    }
-
-    @Test
     void 감사_이벤트는_자동_번호와_스키마의_열_값을_보존한다() {
         AuditEvent event = new AuditEvent(null, 12L, null, 1L, AuditAction.CREATE_WORK, null,
                 AT, HashTool.ZERO_HASH, FIRST_HASH);
@@ -66,7 +58,7 @@ class AuditPersistenceTest {
                 null, AT, HashTool.ZERO_HASH, FIRST_HASH));
         history.save(new AuditEvent(null, 13L, null, 1L, AuditAction.CREATE_WORK,
                 null, AT, HashTool.ZERO_HASH, FIRST_HASH));
-        AuditEvent next = history.save(new AuditEvent(null, 12L, 1, null, AuditAction.VERIFY,
+        AuditEvent next = assertInsertRoundTrip(store, auditMapping, new AuditEvent(null, 12L, 1, null, AuditAction.VERIFY,
                 null, AT.minusSeconds(1), FIRST_HASH, NEXT_HASH));
 
         AuditEvent replacement = new AuditEvent(first.getEventId(), 12L, null, 1L,
@@ -87,7 +79,7 @@ class AuditPersistenceTest {
     void 알림은_미확인과_읽음_시각을_저장한다() {
         Notification notification = new Notification(null, 2L, 21L, NotificationType.REVIEW_REQUESTED,
                 AT, null);
-        Notification saved = store.save(notification);
+        Notification saved = assertInsertRoundTrip(store, notificationMapping, notification);
         assertNull(notification.getNotificationId());
         assertEquals(1L, saved.getNotificationId());
         assertNull(store.getById(Notification.class, saved.getNotificationId()).getReadAt());

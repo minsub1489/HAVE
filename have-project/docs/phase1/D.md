@@ -21,7 +21,7 @@
 
 | 범위 | 실행 방법 | 결과 |
 | --- | --- | --- |
-| 서버 전체 | JDK 21로 `have-server`에서 `gradlew.bat test --rerun-tasks` 실행. PostgreSQL 환경 변수는 [D4 준비 안내](D-postgresql.md#권한-확인과-테스트) 참고 | 88개 통과, PostgreSQL 통합 테스트 8개 포함 |
+| 서버 전체 | JDK 21로 `have-server`에서 `gradlew.bat test --rerun-tasks` 실행. PostgreSQL 환경 변수는 [D4 준비 안내](D-postgresql.md#권한-확인과-테스트) 참고 | 중복 저장 테스트 통합 후 87개 통과, PostgreSQL 통합 테스트 8개 포함 |
 | 크롬 확장과 공개 검증 | `have-project`에서 `node --test have-chrome-extension/tests/*.test.js have-server/src/test/js/*.test.js` 실행 | 확장 26개, 공개 검증 6개 통과 |
 | Chrome에서 확인한 흐름 | D19 로그인·세션 복원·401·로그아웃과 D18 공개 링크·PDF 해시·404·연결 실패 재시도 | 로그인은 B 권한을 Mockito로 대체했고, 공개 검증은 API 8.1 예시 응답으로 확인 |
 
