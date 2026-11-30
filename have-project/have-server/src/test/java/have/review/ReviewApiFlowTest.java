@@ -53,7 +53,7 @@ class ReviewApiFlowTest {
     private IAuthorization authorization;
 
     @MockitoBean
-    private IWorkVersion works;
+    private have.work.service.VersionService works;
 
     @MockitoBean
     private IAuditLog auditLog;

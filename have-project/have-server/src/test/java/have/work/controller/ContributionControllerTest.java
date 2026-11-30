@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Instant;
 
 import have.auth.IAuthorization;
+import have.auth.TokenService;
 import have.auth.User;
 import have.common.ApiException;
 import have.common.code.ActorType;
@@ -38,8 +39,12 @@ class ContributionControllerTest {
     @MockitoBean
     IAuthorization authorization;
 
+    @MockitoBean
+    TokenService tokenService;
+
     @BeforeEach
     void setUp() {
+        when(tokenService.getCurrentUserId()).thenReturn(1L);
         when(authorization.getCurrentUser()).thenReturn(new User(1L, "김하늘", "author@have.test", "x"));
     }
 

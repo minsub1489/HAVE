@@ -19,6 +19,7 @@ import java.util.Set;
 import have.audit.IAuditLog;
 import have.auth.AuthAction;
 import have.auth.IAuthorization;
+import have.auth.TokenService;
 import have.auth.User;
 import have.common.HashTool;
 import have.common.code.MemberRole;
@@ -71,9 +72,13 @@ class WorkFlowTest {
     @MockitoBean
     IAuditLog auditLog;
 
+    @MockitoBean
+    TokenService tokenService;
+
     @BeforeEach
     void setUp() {
         User author = new User(1L, "김하늘", "author@have.test", "x");
+        when(tokenService.getCurrentUserId()).thenReturn(1L);
         when(authorization.getCurrentUser()).thenReturn(author);
         when(authorization.isAuthorized(eq(1L), anyLong(), eq(AuthAction.EDIT_WORK))).thenReturn(true);
         when(authorization.isAuthorized(eq(1L), anyLong(), eq(AuthAction.VIEW))).thenReturn(true);
