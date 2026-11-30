@@ -160,7 +160,7 @@ class AuthControllerTest {
     @Test
     void 공개_API는_메서드와_경로로_제한하고_없는_주소는_404를_반환한다() throws Exception {
         mvc.perform(get("/api/health")).andExpect(status().isOk());
-        mvc.perform(post("/api/public/verifications")).andExpect(status().isOk());
+        mvc.perform(post("/api/public/verifications")).andExpect(status().isNotFound());
         mvc.perform(get("/verify/index.html")).andExpect(status().isOk());
         mvc.perform(get("/api/public/verifications")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/public/internal")).andExpect(status().isUnauthorized());
@@ -172,11 +172,6 @@ class AuthControllerTest {
     @TestConfiguration(proxyBeanMethods = false)
     @RestController
     static class PublicRoutes {
-
-        @PostMapping("/api/public/verifications")
-        Map<String, String> getPublicVerification() {
-            return Map.of("result", "test");
-        }
 
         @GetMapping("/api/public/verifications")
         Map<String, String> getVerificationDetails() {
