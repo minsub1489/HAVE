@@ -3,22 +3,62 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'">
   <title>HAVE · 승인 기록 확인</title>
+  <link rel="icon" type="image/png" href="have.png">
+  <link rel="stylesheet" href="verify.css">
+  <script defer src="verify.js"></script>
 </head>
 <body>
-  <!--
-    공개 검증 페이지(verify-web)의 자리입니다. 담당 D, 항목 D18. 서버가 /verify/index.html 주소로 내려 줍니다 (공유 링크: /verify/index.html#<토큰>).
-    만들 내용:
-      1. 주소의 # 뒤에서 공유 토큰을 읽는다 (location.hash). 토큰을 ? 뒤에 두지 않는다.
-      2. POST /api/public/verifications { token, fileHash: null } 을 부른다 (docs/api.md 8.1).
-      3. 서명 · 승인 효력(+최신 버전 여부) · 파일 일치를 따로 보여 준다.
-      4. 검증자가 PDF를 고르면 파일은 보내지 않고 브라우저에서 SHA-256만 계산해 fileHash로 다시 부른다.
-      5. 404면 "승인 기록을 찾을 수 없어요", 서버에 닿지 못하면 세 판정 모두 "확인 불가".
-    화면과 문구는 have-chrome-extension/scripts/screens/verify.js 의 showVerify · compareFile 을 옮긴다.
-  -->
-  <main>
-    <h1>HAVE 승인 기록 확인</h1>
-    <p>공개 검증 페이지를 준비하고 있어요.</p>
+  <header class="public-header">
+    <div class="brand"><img src="have.png" width="36" height="36" alt="">HAVE</div>
+  </header>
+  <main class="public-main">
+    <header class="heading">
+      <h1>승인 기록 확인</h1>
+      <p>로그인 없이 승인 효력과 받은 PDF가 같은 파일인지 확인하세요.</p>
+    </header>
+    <p id="status" class="notice" role="status">링크를 확인하는 중이에요.</p>
+    <button type="button" id="retry" class="btn" hidden>다시 확인</button>
+    <section id="result" class="panel" aria-labelledby="record-title" aria-busy="true">
+      <header class="panel-head">
+        <h2 id="record-title">검증 결과</h2>
+        <span id="version" class="badge" hidden></span>
+      </header>
+      <div class="panel-body">
+        <dl class="verdicts">
+          <div><dt>승인 효력</dt><dd id="effect" class="badge">확인 중</dd><dd id="effect-detail" hidden></dd></div>
+          <div><dt>최신 버전</dt><dd id="latest" class="badge">확인 중</dd></div>
+          <div><dt>전자서명</dt><dd id="signature" class="badge">확인 중</dd></div>
+          <div><dt>파일 일치</dt><dd id="file" class="badge">확인 중</dd></div>
+        </dl>
+        <div id="record" hidden>
+          <dl class="definition">
+            <dt>승인 대상</dt><dd id="approved-file"></dd>
+            <dt>최종 승인자</dt><dd id="approver"></dd>
+            <dt>승인 시각</dt><dd id="approved-at"></dd>
+            <dt>증명서 번호</dt><dd id="serial"></dd>
+            <dt>확인 시각</dt><dd id="verified-at"></dd>
+          </dl>
+          <details><summary>승인된 파일 해시 보기</summary><p id="approved-hash" class="mono"></p></details>
+        </div>
+      </div>
+    </section>
+    <section id="comparison" class="panel" aria-labelledby="comparison-title" hidden>
+      <header class="panel-head"><h2 id="comparison-title">파일 비교</h2></header>
+      <div class="panel-body">
+        <label class="proof-drop">
+          <strong>전달받은 PDF 비교하기</strong>
+          <span id="file-hint">PDF · 최대 20 MB · 이 기기에서 해시만 계산해요</span>
+          <input id="compare-file" type="file" accept=".pdf,application/pdf" aria-describedby="file-hint file-feedback">
+        </label>
+        <p id="file-feedback" class="file-feedback" role="status">전달받은 PDF를 선택하면 승인 기록의 파일과 비교해요.</p>
+      </div>
+    </section>
+    <p class="footnote">HAVE는 기록된 승인과 파일의 일치 여부를 보여줍니다. 내용의 정확성과 실제 이해 수준은 별도로 판단해야 합니다. 조회 사실은 작업 이력에 익명으로 남아요.</p>
+    <noscript>승인 기록을 확인하려면 JavaScript가 필요합니다.</noscript>
   </main>
 </body>
 </html>

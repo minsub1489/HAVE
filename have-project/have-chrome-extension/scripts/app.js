@@ -71,7 +71,7 @@ function showContributions(version) {
   return `<div class="stack"><div><div class="detail-label">기여 기록</div><ul class="plain-list">${c}</ul></div>${e ? `<div><div class="detail-label">근거자료</div><ul class="plain-list">${e}</ul></div>` : ''}</div>`;
 }
 const viewHelpers = { escapeHtml, showIcon, showLink, showNotice, showBadge, getTimeText, getWorkRoute, showContributions };
-function showFootnote() { return `<footer class="footnote">${showIcon('info')}<span>로컬 시연 · 이 브라우저의 확장 프로그램 저장소에만 저장됩니다. 계정 전환은 시연용이며 서버 계정·전자서명은 연결되어 있지 않습니다.</span></footer>`; }
+function showFootnote() { return `<footer class="footnote">${showIcon('info')}<span>로컬 시연 · 작업과 역할 선택은 이 브라우저에 저장됩니다.</span></footer>`; }
 
 // ── 배지·동기화 ───────────────────────────────────────────────
 function setExtensionBadge() {
@@ -121,14 +121,17 @@ function showShell(body, label = '내 작업') {
   return `<div class="shell"><aside class="sidebar">${showBrand()}<div style="margin-top:48px"><div class="side-label">작업 공간</div>${showNav()}</div><div class="sidebar-bottom"><button class="side-guide" data-action="guide">${showIcon('book')}HAVE 사용 가이드${showIcon('chevron')}</button><div class="side-footer">HAVE · EXTENSION 1123</div></div></aside>
   <div class="content-shell"><header class="topbar"><button class="btn icon-only mobile-menu" data-action="menu" aria-label="주 메뉴 열기" aria-haspopup="dialog">${showIcon('menu')}</button><div class="breadcrumb"><span>HAVE</span>${showIcon('chevron')}<strong>${escapeHtml(label)}</strong></div>
   <div class="top-actions"><button type="button" class="btn icon-only ext-popout-btn" data-action="open-tab" title="새 탭에서 크게 보기" aria-label="새 탭에서 크게 보기">${showIcon('external')}</button><span class="demo-tag">LOCAL EXTENSION</span><div class="profile"><span class="avatar">${escapeHtml(user[0])}</span><span>${escapeHtml(user)}<small>${role}</small></span></div></div></header>
-  ${storageError ? `<div role="alert" class="storage-alert">${escapeHtml(storageError)} <button class="btn" data-action="retry-save">다시 저장</button></div>` : ''}<main id="main" class="main">${body}${showFootnote()}</main></div>${showMobileDock()}</div>`;
+  ${showServerAccount()}${storageError ? `<div role="alert" class="storage-alert">${escapeHtml(storageError)} <button class="btn" data-action="retry-save">다시 저장</button></div>` : ''}<main id="main" class="main">${body}${showFootnote()}</main></div>${showMobileDock()}</div>`;
 }
 
 // ── 화면 그리기 ───────────────────────────────────────────────
 function render(focus = false) {
   if (!state) return;
   const parts = route.split('/');
-  if (route.startsWith('#verify/')) $('#app').innerHTML = showVerify(parts[1]);
+  if (route === '#login') {
+    if (!focus && $('#login-form')) return;
+    $('#app').innerHTML = showLogin();
+  } else if (route.startsWith('#verify/')) $('#app').innerHTML = showVerify(parts[1]);
   else if (route === '#new') $('#app').innerHTML = showShell(showEditor(), '작업 등록');
   else if (route === '#certificates') $('#app').innerHTML = showShell(showCertificates(), '승인 증명서');
   else if (route === '#notifications') $('#app').innerHTML = showShell(showNotifications(), '알림');
@@ -284,7 +287,16 @@ document.addEventListener('keydown', event => {
   event.preventDefault(); tabs[next].click();
 });
 window.addEventListener('beforeunload', event => { if (dirty || saving || fileChecking) { event.preventDefault(); event.returnValue = ''; } });
-window.addEventListener('popstate', async () => { const next = location.hash || '#works'; if (next === route) return; history.replaceState(null, '', route); await go(next); });
+window.addEventListener('popstate', async () => {
+  const next = location.hash || '#works';
+  if (next === route) return;
+  if (next === '#login') {
+    showLoginRoute('로그인이 필요해요.');
+    return;
+  }
+  history.replaceState(null, '', route);
+  await go(next);
+});
 
 async function init() {
   try {
@@ -295,6 +307,7 @@ async function init() {
       if (stored.data?.schema !== 2 || !Array.isArray(stored.data.works)) throw new Error('저장 기록의 형식을 확인할 수 없어요.');
       state = stored.data; storeRevision = stored.revision;
     } else { state = await HaveSeed.createSeed(); storeRevision = await store.save(state, 0); }
+    await restoreLogin();
     if (route === '#attention') filter = 'attention';
     setActorFromRoute(route);
     render(); setExtensionBadge();

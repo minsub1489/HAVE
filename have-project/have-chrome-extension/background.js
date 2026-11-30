@@ -1,4 +1,5 @@
 'use strict';
+importScripts('scripts/api/api-client.js');
 /* HAVE 서비스 워커 (1123) — 확장 프로그램 아이콘의 배지(내 확인 필요 수)와 전체 탭 열기 */
 const DB_NAME = 'have-extension-1123';
 const ATTENTION = ['CHALLENGE_PENDING', 'REVISION_REQUIRED', 'SUBMITTED'];
