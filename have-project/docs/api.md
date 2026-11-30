@@ -279,7 +279,7 @@
 ```
 
 - `signingState`: `PENDING`(발급 중) · `READY`(발급 완료) · `FAILED`(발급 실패). 발급 전에는 `serial` · `keyId` · `issuedAt` · `payloadHash`가 `null`.
-- `serial`(증명서 번호)과 `payloadHash`는 저장하지 않고 계산합니다. `payloadHash` = SHA-256(`immutable_payload`), `serial` = `HAVE-` + 발급 연월(YYMM) + `-` + `payloadHash` 앞 6자 대문자(1.1.0 화면과 같은 규칙).
+- `payloadHash` = SHA-256(`immutable_payload`), `serial`(증명서 번호) = `HAVE-` + UTC 발급 연월(YYMM) + `-` + `payloadHash` 앞 6자 대문자(1.1.0 화면과 같은 규칙). 번호 조회를 위해 계산한 `serial`을 저장합니다.
 - `title` · `fileName` · `fileHash` · `approver` · `approvedAt` · `reviewer`는 `immutable_payload`에서 읽습니다. 발급 뒤에 작업 제목이 바뀌어도 증명서의 값은 그대로입니다. `immutable_payload`의 키는 1.1.0과 같은 구성으로 정했습니다(11/28 결정, 열린 항목 6): `certificateId, workId, title, versionId, n, fileName, fileHash, approver, approvedAt, reviewer, reviewDigest`.
 - `effect` · `latestVersionNo` · `isLatest`는 `IApprovalStatus.getCurrentValidity`의 값입니다.
 - 공유 링크의 `state`는 계산합니다: `disabledAt`이 있으면 `DISABLED`, `expiresAt`이 지났으면 `EXPIRED`, 아니면 `ACTIVE`. 토큰 원문은 목록에 없습니다(만들 때 한 번만 줌).
@@ -872,11 +872,17 @@
 
 ### 8.1 검증 — `POST /api/public/verifications` · IVerificationAPI.verify · UC08 · 토큰 없음
 
-로그인 없이 부릅니다. 공개 검증 페이지(`/verify/index.html`)가 주소의 `#` 뒤에서 공유 토큰을 꺼내 보냅니다.
+로그인 없이 부릅니다. 공개 검증 페이지(`/verify/index.html`)가 주소의 `#` 뒤에서 공유 토큰을 꺼내 보내거나, 검증자가 입력한 증명서 번호를 보냅니다.
 
 ```json
 { "token": "3f9c2a7d5b1e4c0f8a6d2b9e7c4f1a3d", "fileHash": null }
 ```
+
+```json
+{ "serial": "HAVE-2612-9F3A1C", "fileHash": null }
+```
+
+`token`과 `serial`은 하나만 보냅니다. 둘 다 보내면 400입니다. 증명서 번호의 대소문자와 앞뒤 공백은 구분하지 않습니다.
 
 검증자가 PDF를 고르면 **파일은 보내지 않고** 브라우저에서 계산한 SHA-256만 `fileHash`에 넣어 다시 부릅니다.
 
@@ -911,7 +917,8 @@
 | `effect` + `latestVersionNo` | `VALID` · `REVOKED` | 승인 효력. 후속 버전이 있는지는 `isLatest`로 따로 알림(철회와 후속 버전은 함께 성립할 수 있음) |
 | `file` | `MATCH` · `DIFFERENT` · `NOT_CHECKED` | 보낸 `fileHash`와 승인된 파일의 해시 비교. `fileHash`를 보내지 않았으면 `NOT_CHECKED` |
 
-- 토큰이 없거나, 링크가 만료됐거나, 공유가 중지됐으면 구분 없이 404 "승인 기록을 찾을 수 없어요". 내용은 싣지 않습니다.
+- 번호 검증은 발급 완료된 증명서의 번호가 하나로 식별되고 사용 중인 공유 링크가 하나 이상 있을 때 가능합니다. 번호 응답의 `title`, `fileName`, `fileHash`, `approver`, `approvedAt`, `revocationReason`은 `null`입니다.
+- 식별자가 없거나, 대상이 없거나, 링크가 만료 또는 중지되어 검증할 수 없으면 구분 없이 404 "승인 기록을 찾을 수 없어요". 내용은 싣지 않습니다.
 - 답변 원문 · 검토 의견 · 파일 저장 위치 · 사용자 ID · 이메일은 넣지 않습니다. 사람은 이름만 줍니다.
 - 부를 때마다 `VERIFY` 이력이 행위자 없이 한 건 남습니다.
 - 서버에 닿지 못하면 공개 검증 페이지는 세 판정을 모두 "확인 불가"로 보여 줍니다(철회 · 불일치로 바꾸지 않음).
