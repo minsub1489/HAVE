@@ -136,28 +136,28 @@ class ApprovalFlowTest {
     @Test
     void 승인_조회와_재전송은_같은_레코드를_돌려준다() {
         ApprovalCaseResponse pending = approvals.getApprovalCase(VERSION_ID);
-        assertThat(pending.state()).isEqualTo(DecisionState.PENDING);
-        assertThat(pending.conditions()).hasSize(5).allMatch(ApprovalCaseResponse.Condition::ok);
-        assertThat(pending.conditions()).filteredOn(condition -> condition.key().equals("review")).singleElement()
-                .satisfies(condition -> assertThat(condition.label()).contains("2/2점", "기준 2점", "체크리스트 4/4"));
-        assertThat(approvals.getApprovalCase(VERSION_ID).caseId()).isEqualTo(pending.caseId());
+        assertThat(pending.getState()).isEqualTo(DecisionState.PENDING);
+        assertThat(pending.getConditions()).hasSize(5).allMatch(ApprovalCaseResponse.Condition::isOk);
+        assertThat(pending.getConditions()).filteredOn(condition -> condition.getKey().equals("review")).singleElement()
+                .satisfies(condition -> assertThat(condition.getLabel()).contains("2/2점", "기준 2점", "체크리스트 4/4"));
+        assertThat(approvals.getApprovalCase(VERSION_ID).getCaseId()).isEqualTo(pending.getCaseId());
 
-        ApprovalCaseResponse approved = approvals.approve(pending.caseId(), KEY, 5);
-        assertThat(approved.state()).isEqualTo(DecisionState.APPROVED);
-        assertThat(approved.revision()).isEqualTo(6);
-        assertThat(approved.approval().approver().name()).isEqualTo(APPROVER.getName());
-        assertThat(approvals.approve(pending.caseId(), KEY, 5)).isEqualTo(approved);
-        assertStatus(HttpStatus.CONFLICT, () -> approvals.approve(pending.caseId(),
+        ApprovalCaseResponse approved = approvals.approve(pending.getCaseId(), KEY, 5);
+        assertThat(approved.getState()).isEqualTo(DecisionState.APPROVED);
+        assertThat(approved.getRevision()).isEqualTo(6);
+        assertThat(approved.getApproval().getApprover().getName()).isEqualTo(APPROVER.getName());
+        assertThat(approvals.approve(pending.getCaseId(), KEY, 5)).usingRecursiveComparison().isEqualTo(approved);
+        assertStatus(HttpStatus.CONFLICT, () -> approvals.approve(pending.getCaseId(),
                 "28bb5a0a-259d-4d69-97a2-cab729af0211", 6));
-        assertThat(approvals.getApprovalResult(approved.approval().approvalId()).getFileHash()).isEqualTo(FILE_HASH);
-        assertThat(approvals.getPendingIssues()).containsExactly(approved.approval().approvalId());
-        assertThat(certificates.getCertificate(approved.certificateId()).signingState()).isEqualTo(SigningState.PENDING);
+        assertThat(approvals.getApprovalResult(approved.getApproval().getApprovalId()).getFileHash()).isEqualTo(FILE_HASH);
+        assertThat(approvals.getPendingIssues()).containsExactly(approved.getApproval().getApprovalId());
+        assertThat(certificates.getCertificate(approved.getCertificateId()).getSigningState()).isEqualTo(SigningState.PENDING);
         verify(work, times(1)).setWorkStatus(WORK_ID, WorkStatus.APPROVED);
     }
 
     @Test
     void 다른_잠금_번호와_바뀐_파일과_자기_승인을_차단한다() {
-        long caseId = approvals.getApprovalCase(VERSION_ID).caseId();
+        long caseId = approvals.getApprovalCase(VERSION_ID).getCaseId();
         assertStatus(HttpStatus.CONFLICT, () -> approvals.approve(caseId, KEY, 4));
 
         when(work.getReviewTarget(VERSION_ID)).thenReturn(
@@ -179,18 +179,18 @@ class ApprovalFlowTest {
     @Test
     void 발급과_공유_검증은_서명과_철회와_파일_판정을_분리한다() {
         ApprovalCaseResponse approved = approve();
-        long approvalId = approved.approval().approvalId();
-        long certId = approved.certificateId();
+        long approvalId = approved.getApproval().getApprovalId();
+        long certId = approved.getCertificateId();
         CertificateIssuer issuer = issuer(signingKeys);
         issuer.issue(approvalId);
         issuer.issue(approvalId);
 
-        assertThat(certificates.getCertificateByApproval(approvalId).signingState()).isEqualTo(SigningState.READY);
+        assertThat(certificates.getCertificateByApproval(approvalId).getSigningState()).isEqualTo(SigningState.READY);
         assertThat(approvals.getPendingIssues()).isEmpty();
         verify(notifications, times(1)).notify(AUTHOR_ID, NotificationType.CERTIFICATE_ISSUED, VERSION_ID);
         var share = certificates.createShareLink(certId, null);
-        ShareLink stored = certificateRepository.getLinkByTokenHash(HashTool.getTextSha256(share.token()));
-        assertThat(stored.getTokenHash()).isNotEqualTo(share.token());
+        ShareLink stored = certificateRepository.getLinkByTokenHash(HashTool.getTextSha256(share.getToken()));
+        assertThat(stored.getTokenHash()).isNotEqualTo(share.getToken());
 
         // 만료·중지는 2단계 명령이다. 조회가 기존 비활성 행을 차단하는지는 여기서 보호한다.
         certificateRepository.saveLink(new ShareLink(null, certId, HashTool.getTextSha256("1".repeat(32)),
@@ -198,8 +198,8 @@ class ApprovalFlowTest {
         certificateRepository.saveLink(new ShareLink(null, certId, HashTool.getTextSha256("2".repeat(32)),
                 null, Instant.now()));
         var revoked = approvals.revoke(approvalId, KEY, "오류 확인");
-        assertThat(revoked.effect()).isEqualTo(ApprovalEffect.REVOKED);
-        assertThat(approvals.revoke(approvalId, KEY, "오류 확인")).isEqualTo(revoked);
+        assertThat(revoked.getEffect()).isEqualTo(ApprovalEffect.REVOKED);
+        assertThat(approvals.revoke(approvalId, KEY, "오류 확인")).usingRecursiveComparison().isEqualTo(revoked);
         assertStatus(HttpStatus.CONFLICT, () -> approvals.revoke(approvalId, OTHER_KEY, "다시 철회"));
         verify(audit, times(1)).record(eq(WORK_ID), eq(APPROVER.getUserId()), eq(AuditAction.REVOKE), any());
         verify(notifications, times(1)).notify(AUTHOR_ID, NotificationType.APPROVAL_REVOKED, VERSION_ID);
@@ -209,27 +209,27 @@ class ApprovalFlowTest {
         // 같은 키 디렉터리로 새 인스턴스를 띄워도 이전 서명을 검증할 수 있다.
         VerificationService verification = new VerificationService(certificates, approvals,
                 new CertificateSigningKeys(keysDirectory.toString()), audit);
-        var checked = verification.verify(share.token(), FILE_HASH.toUpperCase(java.util.Locale.ROOT));
-        assertThat(checked.signature()).isEqualTo(SignatureVerdict.PASS);
-        assertThat(checked.file()).isEqualTo(FileVerdict.MATCH);
-        assertThat(checked.effect()).isEqualTo(ApprovalEffect.REVOKED);
-        assertThat(checked.latestVersionNo()).isEqualTo(2);
+        var checked = verification.verify(share.getToken(), FILE_HASH.toUpperCase(java.util.Locale.ROOT));
+        assertThat(checked.getSignature()).isEqualTo(SignatureVerdict.PASS);
+        assertThat(checked.getFile()).isEqualTo(FileVerdict.MATCH);
+        assertThat(checked.getEffect()).isEqualTo(ApprovalEffect.REVOKED);
+        assertThat(checked.getLatestVersionNo()).isEqualTo(2);
         assertThat(checked.isLatest()).isFalse();
-        assertThat(checked.revocationReason()).isEqualTo("오류 확인");
+        assertThat(checked.getRevocationReason()).isEqualTo("오류 확인");
 
         when(work.getReviewTarget(VERSION_ID)).thenReturn(new ReviewTarget(WORK_ID, VERSION_ID, 1, 2,
                 AUTHOR_ID, "HAVE 설계 보고서", "HAVE.pdf", WorkStatus.APPROVED, "0".repeat(64), "0".repeat(64), 6, false));
-        assertThat(verification.verify(share.token(), FILE_HASH).file()).isEqualTo(FileVerdict.MATCH);
+        assertThat(verification.verify(share.getToken(), FILE_HASH).getFile()).isEqualTo(FileVerdict.MATCH);
         when(work.getReviewTarget(VERSION_ID)).thenReturn(target(WorkStatus.APPROVED, 2, 6, FILE_HASH));
 
         Certificate issued = certificateRepository.getById(certId);
         certificateRepository.save(new Certificate(certId, approvalId, issued.getImmutablePayload() + " ",
                 issued.getSigningState(), issued.getSignature(), issued.getKeyId(), issued.getIssuedAt()));
-        var changed = verification.verify(share.token(), null);
-        assertThat(changed.signature()).isEqualTo(SignatureVerdict.FAIL);
-        assertThat(changed.effect()).isEqualTo(ApprovalEffect.REVOKED);
-        assertThat(changed.file()).isEqualTo(FileVerdict.NOT_CHECKED);
-        assertThat(verification.verify(share.token(), "0".repeat(64)).file()).isEqualTo(FileVerdict.DIFFERENT);
+        var changed = verification.verify(share.getToken(), null);
+        assertThat(changed.getSignature()).isEqualTo(SignatureVerdict.FAIL);
+        assertThat(changed.getEffect()).isEqualTo(ApprovalEffect.REVOKED);
+        assertThat(changed.getFile()).isEqualTo(FileVerdict.NOT_CHECKED);
+        assertThat(verification.verify(share.getToken(), "0".repeat(64)).getFile()).isEqualTo(FileVerdict.DIFFERENT);
         assertStatus(HttpStatus.NOT_FOUND, () -> verification.verify("1".repeat(32), null));
         assertStatus(HttpStatus.NOT_FOUND, () -> verification.verify("2".repeat(32), null));
         assertStatus(HttpStatus.NOT_FOUND, () -> verification.verify(null, null));
@@ -239,10 +239,10 @@ class ApprovalFlowTest {
     @Test
     void 공개_API에서_번호로_승인_효력과_파일_일치를_확인한다() throws Exception {
         ApprovalCaseResponse approved = approve();
-        long approvalId = approved.approval().approvalId();
+        long approvalId = approved.getApproval().getApprovalId();
         issuer(signingKeys).issue(approvalId);
-        String serial = certificates.getCertificate(approved.certificateId()).serial();
-        var share = certificates.createShareLink(approved.certificateId(), null);
+        String serial = certificates.getCertificate(approved.getCertificateId()).getSerial();
+        var share = certificates.createShareLink(approved.getCertificateId(), null);
         approvals.revoke(approvalId, KEY, "오류 확인");
         when(work.getReviewTarget(VERSION_ID)).thenReturn(target(WorkStatus.APPROVED, 2, 6, FILE_HASH));
 
@@ -268,7 +268,7 @@ class ApprovalFlowTest {
                 .andExpect(jsonPath("$.revocationReason").doesNotExist());
         mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content("""
                 {"token": "%s", "serial": "%s"}
-                """.formatted(share.token(), serial)))
+                """.formatted(share.getToken(), serial)))
                 .andExpect(status().isBadRequest());
         verify(audit, times(1)).record(eq(WORK_ID), isNull(), eq(AuditAction.VERIFY), any());
     }
@@ -276,9 +276,9 @@ class ApprovalFlowTest {
     @Test
     void 번호_검증은_유효한_공유_링크가_있는_증명서만_찾는다() {
         ApprovalCaseResponse approved = approve();
-        long certId = approved.certificateId();
-        issuer(signingKeys).issue(approved.approval().approvalId());
-        String serial = certificates.getCertificate(certId).serial();
+        long certId = approved.getCertificateId();
+        issuer(signingKeys).issue(approved.getApproval().getApprovalId());
+        String serial = certificates.getCertificate(certId).getSerial();
         VerificationService verification = new VerificationService(certificates, approvals, signingKeys, audit);
         assertStatus(HttpStatus.NOT_FOUND, () -> verification.verifyBySerial(serial, null));
 
@@ -286,9 +286,9 @@ class ApprovalFlowTest {
                 Instant.now().minusSeconds(1), null));
         assertStatus(HttpStatus.NOT_FOUND, () -> verification.verifyBySerial(serial, null));
         var share = certificates.createShareLink(certId, null);
-        assertThat(verification.verifyBySerial(serial, null).file()).isEqualTo(FileVerdict.NOT_CHECKED);
+        assertThat(verification.verifyBySerial(serial, null).getFile()).isEqualTo(FileVerdict.NOT_CHECKED);
 
-        certificates.disableShareLink(share.linkId());
+        certificates.disableShareLink(share.getLinkId());
         assertStatus(HttpStatus.NOT_FOUND, () -> verification.verifyBySerial(serial, null));
         assertStatus(HttpStatus.NOT_FOUND, () -> verification.verifyBySerial("잘못된 번호", null));
         verify(audit, times(1)).record(eq(WORK_ID), isNull(), eq(AuditAction.VERIFY), any());
@@ -297,14 +297,14 @@ class ApprovalFlowTest {
     @Test
     void 서명_실패는_승인_효력을_바꾸지_않고_이력을_남긴다() throws IOException {
         ApprovalCaseResponse approved = approve();
-        long certId = approved.certificateId();
+        long certId = approved.getCertificateId();
         Path invalidDirectory = Files.createFile(keysDirectory.resolve("cannot-create-keys-here"));
-        issuer(new CertificateSigningKeys(invalidDirectory.toString())).issue(approved.approval().approvalId());
+        issuer(new CertificateSigningKeys(invalidDirectory.toString())).issue(approved.getApproval().getApprovalId());
 
-        assertThat(certificates.getCertificate(certId).signingState()).isEqualTo(SigningState.FAILED);
-        assertThat(certificates.getCertificate(certId).retryCount()).isEqualTo(1);
+        assertThat(certificates.getCertificate(certId).getSigningState()).isEqualTo(SigningState.FAILED);
+        assertThat(certificates.getCertificate(certId).getRetryCount()).isEqualTo(1);
         assertThat(approvalRepository.getIssue(certId).getDeliveryState()).isEqualTo(DeliveryState.FAILED);
-        assertThat(approvals.getCurrentValidity(approved.approval().approvalId()).getEffect())
+        assertThat(approvals.getCurrentValidity(approved.getApproval().getApprovalId()).getEffect())
                 .isEqualTo(ApprovalEffect.VALID);
         verify(audit).record(eq(WORK_ID), isNull(), eq(AuditAction.ISSUE_FAILED), any());
         assertStatus(HttpStatus.CONFLICT, () -> certificates.createShareLink(certId, null));
@@ -312,7 +312,7 @@ class ApprovalFlowTest {
 
     @Test
     void 반려는_수정_회차를_한_번만_열고_부적합한_입력과_권한을_거절한다() {
-        long caseId = approvals.getApprovalCase(VERSION_ID).caseId();
+        long caseId = approvals.getApprovalCase(VERSION_ID).getCaseId();
         assertStatus(HttpStatus.BAD_REQUEST, () -> approvals.reject(caseId, KEY, 5, " "));
         assertStatus(HttpStatus.CONFLICT, () -> approvals.reject(caseId, KEY, 4, "오류 확인"));
         when(authorization.isAuthorized(APPROVER.getUserId(), WORK_ID, AuthAction.REJECT)).thenReturn(false);
@@ -324,9 +324,9 @@ class ApprovalFlowTest {
         }).when(work).setWorkStatus(WORK_ID, WorkStatus.REVISION_REQUIRED, "오류 확인");
 
         var rejected = approvals.reject(caseId, KEY, 5, "오류 확인");
-        assertThat(rejected.state()).isEqualTo(DecisionState.REJECTED);
-        assertThat(rejected.rejectionReason()).isEqualTo("오류 확인");
-        assertThat(approvals.reject(caseId, KEY, 5, "오류 확인")).isEqualTo(rejected);
+        assertThat(rejected.getState()).isEqualTo(DecisionState.REJECTED);
+        assertThat(rejected.getRejectionReason()).isEqualTo("오류 확인");
+        assertThat(approvals.reject(caseId, KEY, 5, "오류 확인")).usingRecursiveComparison().isEqualTo(rejected);
         assertStatus(HttpStatus.CONFLICT, () -> approvals.reject(caseId, OTHER_KEY, 6, "다시 반려"));
         verify(work, times(1)).createRevision(VERSION_ID, null, caseId, null);
         verify(work, times(1)).setWorkStatus(WORK_ID, WorkStatus.REVISION_REQUIRED, "오류 확인");
@@ -335,22 +335,22 @@ class ApprovalFlowTest {
     @Test
     void 발급_재시도와_링크_중지는_이미_처리한_요청을_다시_저장하지_않는다() throws IOException {
         ApprovalCaseResponse approved = approve();
-        long certId = approved.certificateId(), approvalId = approved.approval().approvalId();
+        long certId = approved.getCertificateId(), approvalId = approved.getApproval().getApprovalId();
         assertStatus(HttpStatus.CONFLICT, () -> certificates.retryIssue(certId));
         Path invalidDirectory = Files.createFile(keysDirectory.resolve("cannot-create-keys-here"));
         issuer(new CertificateSigningKeys(invalidDirectory.toString())).issue(approvalId);
-        assertThat(certificates.retryIssue(certId).signingState()).isEqualTo(SigningState.PENDING);
+        assertThat(certificates.retryIssue(certId).getSigningState()).isEqualTo(SigningState.PENDING);
         assertThat(approvals.getPendingIssues()).containsExactly(approvalId);
         issuer(signingKeys).issue(approvalId);
-        assertThat(certificates.getCertificate(certId).retryCount()).isEqualTo(1);
+        assertThat(certificates.getCertificate(certId).getRetryCount()).isEqualTo(1);
         assertStatus(HttpStatus.CONFLICT, () -> certificates.retryIssue(certId));
 
         var first = certificates.createShareLink(certId, null);
         var second = certificates.createShareLink(certId, Instant.now().plusSeconds(300));
-        assertThat(certificates.disableShareLink(first.linkId()).state()).isEqualTo("DISABLED");
-        assertStatus(HttpStatus.CONFLICT, () -> certificates.disableShareLink(first.linkId()));
-        assertStatus(HttpStatus.NOT_FOUND, () -> certificates.getCertificateByToken(first.token(), Instant.now()));
-        assertThat(certificates.getCertificateByToken(second.token(), Instant.now()).getCertificateId()).isEqualTo(certId);
+        assertThat(certificates.disableShareLink(first.getLinkId()).getState()).isEqualTo("DISABLED");
+        assertStatus(HttpStatus.CONFLICT, () -> certificates.disableShareLink(first.getLinkId()));
+        assertStatus(HttpStatus.NOT_FOUND, () -> certificates.getCertificateByToken(first.getToken(), Instant.now()));
+        assertThat(certificates.getCertificateByToken(second.getToken(), Instant.now()).getCertificateId()).isEqualTo(certId);
         verify(audit, times(1)).record(eq(WORK_ID), eq(APPROVER.getUserId()), eq(AuditAction.RETRY_ISSUE), any());
         verify(audit, times(1)).record(eq(WORK_ID), eq(APPROVER.getUserId()), eq(AuditAction.SHARE_LINK_DISABLED), any());
     }
@@ -369,16 +369,16 @@ class ApprovalFlowTest {
 
     @Test
     void 승인_조건은_조회한_사람과_그_사이의_변경을_반영한다() {
-        long caseId = approvals.getApprovalCase(VERSION_ID).caseId();
+        long caseId = approvals.getApprovalCase(VERSION_ID).getCaseId();
         User other = new User(9L, "다른 사람", null, null);
         when(authorization.getCurrentUser()).thenReturn(other);
         when(authorization.isAuthorized(9L, WORK_ID, AuthAction.VIEW)).thenReturn(true);
-        assertThat(approvals.getApprovalCase(VERSION_ID).conditions()).filteredOn(c -> !c.ok()).extracting(ApprovalCaseResponse.Condition::key)
+        assertThat(approvals.getApprovalCase(VERSION_ID).getConditions()).filteredOn(c -> !c.isOk()).extracting(ApprovalCaseResponse.Condition::getKey)
                 .containsExactly("actor");
         when(authorization.getCurrentUser()).thenReturn(APPROVER);
         when(reviews.isPassed(VERSION_ID)).thenReturn(false);
         when(work.getReviewTarget(VERSION_ID)).thenReturn(target(WorkStatus.APPROVAL_PENDING, 2, 5, HashTool.getTextSha256("바뀐 파일")));
-        assertThat(approvals.getApprovalCase(VERSION_ID).conditions()).filteredOn(c -> !c.ok()).extracting(ApprovalCaseResponse.Condition::key)
+        assertThat(approvals.getApprovalCase(VERSION_ID).getConditions()).filteredOn(c -> !c.isOk()).extracting(ApprovalCaseResponse.Condition::getKey)
                 .containsExactly("review", "revision", "file");
         assertThatThrownBy(() -> approvals.approve(caseId, KEY, 5)).isInstanceOfSatisfying(ApiException.class, error -> {
             assertThat(error.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
@@ -394,7 +394,7 @@ class ApprovalFlowTest {
         assertStatus(HttpStatus.NOT_FOUND, () -> approvals.getApprovalResult(999L));
         assertStatus(HttpStatus.NOT_FOUND, () -> approvals.getApprovedTarget(999L));
         ApprovalCaseResponse approved = approve();
-        long approvalId = approved.approval().approvalId();
+        long approvalId = approved.getApproval().getApprovalId();
         var result = approvals.getApprovalResult(approvalId);
         assertThat(result.getApproverId()).isEqualTo(APPROVER.getUserId());
         assertThat(result.getVersionId()).isEqualTo(VERSION_ID);
@@ -407,12 +407,12 @@ class ApprovalFlowTest {
     @Test
     void 증명서는_구성원만_보고_없으면_404이며_지난_만료로는_공유하지_못한다() {
         ApprovalCaseResponse approved = approve();
-        long certId = approved.certificateId(), approvalId = approved.approval().approvalId();
+        long certId = approved.getCertificateId(), approvalId = approved.getApproval().getApprovalId();
         assertStatus(HttpStatus.CONFLICT, () -> certificates.createShareLink(certId, null));
         issuer(signingKeys).issue(approvalId);
         assertThat(certificates.getCertificateData(certId).getSigningState()).isEqualTo(SigningState.READY);
         assertThat(certificates.getSignature(certId)).isNotBlank();
-        assertThat(certificates.getCertificate(certId).serial()).matches("HAVE-[0-9]{4}-[0-9A-F]{6}");
+        assertThat(certificates.getCertificate(certId).getSerial()).matches("HAVE-[0-9]{4}-[0-9A-F]{6}");
         assertStatus(HttpStatus.BAD_REQUEST, () -> certificates.createShareLink(certId, Instant.now().minusSeconds(1)));
         assertStatus(HttpStatus.NOT_FOUND, () -> certificates.getCertificate(999L));
         assertStatus(HttpStatus.NOT_FOUND, () -> certificates.getCertificateByApproval(999L));
@@ -427,19 +427,19 @@ class ApprovalFlowTest {
     @Test
     void 공개_검증은_해시_형식을_보고_서명이_다른_키면_통과시키지_않는다() {
         ApprovalCaseResponse approved = approve();
-        issuer(signingKeys).issue(approved.approval().approvalId());
-        var share = certificates.createShareLink(approved.certificateId(), null);
+        issuer(signingKeys).issue(approved.getApproval().getApprovalId());
+        var share = certificates.createShareLink(approved.getCertificateId(), null);
         VerificationService verification = new VerificationService(certificates, approvals, signingKeys, audit);
-        assertStatus(HttpStatus.BAD_REQUEST, () -> verification.verify(share.token(), "abc"));
+        assertStatus(HttpStatus.BAD_REQUEST, () -> verification.verify(share.getToken(), "abc"));
         assertStatus(HttpStatus.NOT_FOUND, () -> verification.verify("짧은 토큰", null));
         VerificationService other = new VerificationService(certificates, approvals,
                 new CertificateSigningKeys(keysDirectory.resolve("other").toString()), audit);
-        assertThat(other.verify(share.token(), FILE_HASH).signature()).isEqualTo(SignatureVerdict.FAIL);
-        assertThat(other.verify(share.token(), FILE_HASH).effect()).isEqualTo(ApprovalEffect.VALID);
+        assertThat(other.verify(share.getToken(), FILE_HASH).getSignature()).isEqualTo(SignatureVerdict.FAIL);
+        assertThat(other.verify(share.getToken(), FILE_HASH).getEffect()).isEqualTo(ApprovalEffect.VALID);
     }
 
     private ApprovalCaseResponse approve() {
-        return approvals.approve(approvals.getApprovalCase(VERSION_ID).caseId(), KEY, 5);
+        return approvals.approve(approvals.getApprovalCase(VERSION_ID).getCaseId(), KEY, 5);
     }
 
     private CertificateIssuer issuer(CertificateSigningKeys keys) {

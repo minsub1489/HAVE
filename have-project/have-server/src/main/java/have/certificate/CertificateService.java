@@ -35,6 +35,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+/** 증명서 조회 · 공유 링크 · 발급 재시도 (05 Certificate · ICertificateAPI · ICertificateData, UC07). 담당 C. */
 @Service
 public class CertificateService implements ICertificateData {
 
@@ -183,7 +184,7 @@ public class CertificateService implements ICertificateData {
         ApprovalValidity validity = approvalService.getCurrentValidity(approvalId);
         Revocation revocation = approvalService.getRevocation(approvalId);
         RevocationView revocationView = revocation == null ? null : new RevocationView(revocation.getRevocationId(),
-                payload.approver(), revocation.getReason(), revocation.getRevokedAt());
+                payload.getApprover(), revocation.getReason(), revocation.getRevokedAt());
         OutboxEvent issue = approvals.getIssue(certificate.getCertificateId());
         int retryCount = issue == null ? 0 : issue.getRetryCount();
         Instant now = Instant.now();
@@ -192,10 +193,10 @@ public class CertificateService implements ICertificateData {
                         link.getDisabledAt()))
                 .toList();
         return new CertificateView(certificate.getCertificateId(), approvalId, target.getWorkId(),
-                target.getVersionId(), validity.getVersionNo(), payload.title(), payload.fileName(), payload.fileHash(),
+                target.getVersionId(), validity.getVersionNo(), payload.getTitle(), payload.getFileName(), payload.getFileHash(),
                 certificate.getSigningState(), CertificatePayload.getSerial(certificate), certificate.getKeyId(),
-                certificate.getIssuedAt(), CertificatePayload.getPayloadHash(certificate), payload.approver(),
-                payload.approvedAt(), payload.reviewer(), validity.getEffect(), validity.getLatestVersionNo(),
+                certificate.getIssuedAt(), CertificatePayload.getPayloadHash(certificate), payload.getApprover(),
+                payload.getApprovedAt(), payload.getReviewer(), validity.getEffect(), validity.getLatestVersionNo(),
                 validity.isLatest(), revocationView, retryCount, links);
     }
 
@@ -223,16 +224,205 @@ public class CertificateService implements ICertificateData {
         return ApiException.notFound("승인 기록을 찾을 수 없어요");
     }
 
-    public record CertificateView(long certificateId, long approvalId, long workId, long versionId, int versionNo,
-            String title, String fileName, String fileHash, SigningState signingState, String serial, String keyId,
-            Instant issuedAt, String payloadHash, UserRef approver, Instant approvedAt, UserRef reviewer,
-            ApprovalEffect effect, int latestVersionNo, @JsonProperty("isLatest") boolean isLatest,
-            RevocationView revocation, int retryCount, List<ShareLinkView> shareLinks) {
+    /** 증명서 응답 (docs/api.md 2.6). */
+    public static class CertificateView {
+
+        private final long certificateId;
+        private final long approvalId;
+        private final long workId;
+        private final long versionId;
+        private final int versionNo;
+        private final String title;
+        private final String fileName;
+        private final String fileHash;
+        private final SigningState signingState;
+        private final String serial;
+        private final String keyId;
+        private final Instant issuedAt;
+        private final String payloadHash;
+        private final UserRef approver;
+        private final Instant approvedAt;
+        private final UserRef reviewer;
+        private final ApprovalEffect effect;
+        private final int latestVersionNo;
+        private final boolean isLatest;
+        private final RevocationView revocation;
+        private final int retryCount;
+        private final List<ShareLinkView> shareLinks;
+
+        public CertificateView(long certificateId, long approvalId, long workId, long versionId, int versionNo, String title,
+                String fileName, String fileHash, SigningState signingState, String serial, String keyId, Instant issuedAt,
+                String payloadHash, UserRef approver, Instant approvedAt, UserRef reviewer, ApprovalEffect effect, int latestVersionNo,
+                boolean isLatest, RevocationView revocation, int retryCount, List<ShareLinkView> shareLinks) {
+            this.certificateId = certificateId;
+            this.approvalId = approvalId;
+            this.workId = workId;
+            this.versionId = versionId;
+            this.versionNo = versionNo;
+            this.title = title;
+            this.fileName = fileName;
+            this.fileHash = fileHash;
+            this.signingState = signingState;
+            this.serial = serial;
+            this.keyId = keyId;
+            this.issuedAt = issuedAt;
+            this.payloadHash = payloadHash;
+            this.approver = approver;
+            this.approvedAt = approvedAt;
+            this.reviewer = reviewer;
+            this.effect = effect;
+            this.latestVersionNo = latestVersionNo;
+            this.isLatest = isLatest;
+            this.revocation = revocation;
+            this.retryCount = retryCount;
+            this.shareLinks = shareLinks;
+        }
+
+        public long getCertificateId() {
+            return certificateId;
+        }
+
+        public long getApprovalId() {
+            return approvalId;
+        }
+
+        public long getWorkId() {
+            return workId;
+        }
+
+        public long getVersionId() {
+            return versionId;
+        }
+
+        public int getVersionNo() {
+            return versionNo;
+        }
+
+        public String getTitle() {
+            return title;
+        }
+
+        public String getFileName() {
+            return fileName;
+        }
+
+        public String getFileHash() {
+            return fileHash;
+        }
+
+        public SigningState getSigningState() {
+            return signingState;
+        }
+
+        public String getSerial() {
+            return serial;
+        }
+
+        public String getKeyId() {
+            return keyId;
+        }
+
+        public Instant getIssuedAt() {
+            return issuedAt;
+        }
+
+        public String getPayloadHash() {
+            return payloadHash;
+        }
+
+        public UserRef getApprover() {
+            return approver;
+        }
+
+        public Instant getApprovedAt() {
+            return approvedAt;
+        }
+
+        public UserRef getReviewer() {
+            return reviewer;
+        }
+
+        public ApprovalEffect getEffect() {
+            return effect;
+        }
+
+        public int getLatestVersionNo() {
+            return latestVersionNo;
+        }
+
+        @JsonProperty("isLatest")
+        public boolean isLatest() {
+            return isLatest;
+        }
+
+        public RevocationView getRevocation() {
+            return revocation;
+        }
+
+        public int getRetryCount() {
+            return retryCount;
+        }
+
+        public List<ShareLinkView> getShareLinks() {
+            return shareLinks;
+        }
     }
 
-    public record ShareLinkView(long linkId, String state, Instant expiresAt, Instant disabledAt) {
+    /** 공유 링크 한 건. 토큰 원문은 싣지 않는다. */
+    public static class ShareLinkView {
+
+        private final long linkId;
+        private final String state;
+        private final Instant expiresAt;
+        private final Instant disabledAt;
+
+        public ShareLinkView(long linkId, String state, Instant expiresAt, Instant disabledAt) {
+            this.linkId = linkId;
+            this.state = state;
+            this.expiresAt = expiresAt;
+            this.disabledAt = disabledAt;
+        }
+
+        public long getLinkId() {
+            return linkId;
+        }
+
+        public String getState() {
+            return state;
+        }
+
+        public Instant getExpiresAt() {
+            return expiresAt;
+        }
+
+        public Instant getDisabledAt() {
+            return disabledAt;
+        }
     }
 
-    public record CreatedShareLink(long linkId, String token, Instant expiresAt) {
+    /** 방금 만든 공유 링크. 토큰 원문은 여기에만 있다. */
+    public static class CreatedShareLink {
+
+        private final long linkId;
+        private final String token;
+        private final Instant expiresAt;
+
+        public CreatedShareLink(long linkId, String token, Instant expiresAt) {
+            this.linkId = linkId;
+            this.token = token;
+            this.expiresAt = expiresAt;
+        }
+
+        public long getLinkId() {
+            return linkId;
+        }
+
+        public String getToken() {
+            return token;
+        }
+
+        public Instant getExpiresAt() {
+            return expiresAt;
+        }
     }
 }

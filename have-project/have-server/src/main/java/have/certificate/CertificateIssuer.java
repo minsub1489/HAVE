@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+/** 발급 요청 한 건을 처리한다: 서명하고 발급 결과와 이력 · 알림을 남긴다 (UC07). 담당 C. */
 @Service
 public class CertificateIssuer {
 
@@ -72,7 +73,7 @@ public class CertificateIssuer {
         }
 
         certificates.save(new Certificate(certificate.getCertificateId(), approvalId, certificate.getImmutablePayload(),
-                SigningState.READY, signed.signature(), signed.keyId(), Instant.now().truncatedTo(ChronoUnit.MICROS)));
+                SigningState.READY, signed.getSignature(), signed.getKeyId(), Instant.now().truncatedTo(ChronoUnit.MICROS)));
         approvals.saveIssue(new OutboxEvent(event.getEventId(), event.getCertificateId(),
                 DeliveryState.DELIVERED, event.getRetryCount()));
         audit.record(target.getWorkId(), null, AuditAction.ISSUE_CERTIFICATE, payload);

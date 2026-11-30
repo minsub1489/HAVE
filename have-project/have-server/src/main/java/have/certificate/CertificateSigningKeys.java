@@ -27,6 +27,7 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
+/** 증명서 서명 키(Ed25519)의 생성 · 보관과 서명 · 검증. 키 파일은 have.signing-key.path에 두고 Git에 올리지 않는다. 담당 C. */
 @Component
 public class CertificateSigningKeys {
 
@@ -144,6 +145,23 @@ public class CertificateSigningKeys {
         return "ed25519-" + HashTool.getSha256(pair.getPublic().getEncoded()).substring(0, 32);
     }
 
-    public record SignedPayload(String keyId, String signature) {
+    /** 서명 결과와 서명에 쓴 키의 ID. */
+    public static class SignedPayload {
+
+        private final String keyId;
+        private final String signature;
+
+        public SignedPayload(String keyId, String signature) {
+            this.keyId = keyId;
+            this.signature = signature;
+        }
+
+        public String getKeyId() {
+            return keyId;
+        }
+
+        public String getSignature() {
+            return signature;
+        }
     }
 }

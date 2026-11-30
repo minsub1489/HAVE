@@ -38,7 +38,7 @@ class HistoryServiceTest {
         var events = history.getHistory(10, 1, "approval");
         assertThat(events).singleElement().satisfies(event -> {
             assertThat(event.getAction()).isEqualTo(AuditAction.APPROVE);
-            assertThat(event.getActor().name()).isEqualTo("김하늘");
+            assertThat(event.getActor().getName()).isEqualTo("김하늘");
         });
         assertThat(history.getLatestStatus(10).getEventCount()).isEqualTo(2);
         assertThat(history.getLatestStatus(10).getLastEvent().getActor()).isNull();

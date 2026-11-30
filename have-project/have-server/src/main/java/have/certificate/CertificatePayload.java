@@ -7,6 +7,9 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import have.approval.ApprovalCaseResponse.UserRef;
 import have.common.CanonicalJson;
 import have.common.HashTool;
@@ -14,8 +17,83 @@ import have.common.HashTool;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
-public record CertificatePayload(long certificateId, long workId, String title, long versionId, int n,
-        String fileName, String fileHash, UserRef approver, Instant approvedAt, UserRef reviewer, String reviewDigest) {
+/** 증명서의 변하지 않는 내용 (CERTIFICATE.immutable_payload). 정규화한 JSON으로 저장하고 서명한다. */
+public class CertificatePayload {
+
+    private final long certificateId;
+    private final long workId;
+    private final String title;
+    private final long versionId;
+    private final int n;
+    private final String fileName;
+    private final String fileHash;
+    private final UserRef approver;
+    private final Instant approvedAt;
+    private final UserRef reviewer;
+    private final String reviewDigest;
+
+    @JsonCreator
+    public CertificatePayload(@JsonProperty("certificateId") long certificateId, @JsonProperty("workId") long workId,
+            @JsonProperty("title") String title, @JsonProperty("versionId") long versionId, @JsonProperty("n") int n,
+            @JsonProperty("fileName") String fileName, @JsonProperty("fileHash") String fileHash,
+            @JsonProperty("approver") UserRef approver, @JsonProperty("approvedAt") Instant approvedAt,
+            @JsonProperty("reviewer") UserRef reviewer, @JsonProperty("reviewDigest") String reviewDigest) {
+        this.certificateId = certificateId;
+        this.workId = workId;
+        this.title = title;
+        this.versionId = versionId;
+        this.n = n;
+        this.fileName = fileName;
+        this.fileHash = fileHash;
+        this.approver = approver;
+        this.approvedAt = approvedAt;
+        this.reviewer = reviewer;
+        this.reviewDigest = reviewDigest;
+    }
+
+    public long getCertificateId() {
+        return certificateId;
+    }
+
+    public long getWorkId() {
+        return workId;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public long getVersionId() {
+        return versionId;
+    }
+
+    public int getN() {
+        return n;
+    }
+
+    public String getFileName() {
+        return fileName;
+    }
+
+    public String getFileHash() {
+        return fileHash;
+    }
+
+    public UserRef getApprover() {
+        return approver;
+    }
+
+    public Instant getApprovedAt() {
+        return approvedAt;
+    }
+
+    public UserRef getReviewer() {
+        return reviewer;
+    }
+
+    public String getReviewDigest() {
+        return reviewDigest;
+    }
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final DateTimeFormatter ISSUE_MONTH =
@@ -56,6 +134,6 @@ public record CertificatePayload(long certificateId, long workId, String title, 
     }
 
     private static Map<String, Object> getUserFields(UserRef user) {
-        return Map.of("userId", user.userId(), "name", user.name());
+        return Map.of("userId", user.getUserId(), "name", user.getName());
     }
 }

@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+/** 증명서 · 공유 링크 진입점 (docs/api.md 7절). 담당 C. */
 @RestController
 public class CertificateController {
 
@@ -41,11 +42,11 @@ public class CertificateController {
     @PostMapping("/api/certificates/{certId}/share-links")
     public ResponseEntity<ShareLinkResponse> createShareLink(@PathVariable("certId") long certId,
             @RequestBody ShareLinkRequest body) {
-        CreatedShareLink link = certificates.createShareLink(certId, body.expiresAt());
+        CreatedShareLink link = certificates.createShareLink(certId, body.getExpiresAt());
         String url = ServletUriComponentsBuilder.fromCurrentContextPath().path("/verify/index.html")
-                .fragment(link.token()).build().toUriString();
+                .fragment(link.getToken()).build().toUriString();
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
-                .body(new ShareLinkResponse(link.linkId(), link.token(), url, "ACTIVE", link.expiresAt(), null,
+                .body(new ShareLinkResponse(link.getLinkId(), link.getToken(), url, "ACTIVE", link.getExpiresAt(), null,
                         QRCode.getPngDataUrl(url)));
     }
 
@@ -67,10 +68,68 @@ public class CertificateController {
         }
     }
 
-    public record ShareLinkRequest(Instant expiresAt) {
+    /** 공유 링크 만들기 본문 (docs/api.md 7.3). 만료 없이 만들려면 null */
+    public static class ShareLinkRequest {
+
+        private Instant expiresAt;
+
+        public Instant getExpiresAt() {
+            return expiresAt;
+        }
+
+        public void setExpiresAt(Instant expiresAt) {
+            this.expiresAt = expiresAt;
+        }
     }
 
-    public record ShareLinkResponse(long linkId, String token, String url, String state,
-            Instant expiresAt, Instant disabledAt, String qrCode) {
+    /** 공유 링크를 만든 응답 (docs/api.md 7.3). 토큰과 주소는 여기서 한 번만 준다. */
+    public static class ShareLinkResponse {
+
+        private final long linkId;
+        private final String token;
+        private final String url;
+        private final String state;
+        private final Instant expiresAt;
+        private final Instant disabledAt;
+        private final String qrCode;
+
+        public ShareLinkResponse(long linkId, String token, String url, String state, Instant expiresAt, Instant disabledAt,
+                String qrCode) {
+            this.linkId = linkId;
+            this.token = token;
+            this.url = url;
+            this.state = state;
+            this.expiresAt = expiresAt;
+            this.disabledAt = disabledAt;
+            this.qrCode = qrCode;
+        }
+
+        public long getLinkId() {
+            return linkId;
+        }
+
+        public String getToken() {
+            return token;
+        }
+
+        public String getUrl() {
+            return url;
+        }
+
+        public String getState() {
+            return state;
+        }
+
+        public Instant getExpiresAt() {
+            return expiresAt;
+        }
+
+        public Instant getDisabledAt() {
+            return disabledAt;
+        }
+
+        public String getQrCode() {
+            return qrCode;
+        }
     }
 }

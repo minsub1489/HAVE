@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 
+/** 서명 작업자. 커밋된 발급 요청을 주기적으로 처리한다 (UC07). 담당 C. */
 @Configuration(proxyBeanMethods = false)
 @EnableScheduling
 public class CertificateIssueWorker {

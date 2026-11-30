@@ -38,6 +38,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+/** 최종 승인 · 반려 · 철회 (04 Approval · IApprovalAPI · IApprovalStatus, UC06 · UC10). 담당 C. */
 @Service
 public class ApprovalService implements IApprovalStatus {
 
@@ -181,8 +182,8 @@ public class ApprovalService implements IApprovalStatus {
         Certificate certificate = certificates.getByApproval(approvalId);
         CertificatePayload payload = CertificatePayload.parse(certificate.getImmutablePayload());
         notifications.notify(target.getAuthorId(), NotificationType.APPROVAL_REVOKED, target.getVersionId());
-        if (payload.reviewer().userId() != target.getAuthorId()) {
-            notifications.notify(payload.reviewer().userId(), NotificationType.APPROVAL_REVOKED, target.getVersionId());
+        if (payload.getReviewer().getUserId() != target.getAuthorId()) {
+            notifications.notify(payload.getReviewer().getUserId(), NotificationType.APPROVAL_REVOKED, target.getVersionId());
         }
         return getApprovalView(approval, revocation, certificate);
     }
@@ -280,8 +281,8 @@ public class ApprovalService implements IApprovalStatus {
     private ApprovalView getApprovalView(Approval approval, Revocation revocation, Certificate certificate) {
         CertificatePayload payload = CertificatePayload.parse(certificate.getImmutablePayload());
         RevocationView revocationView = revocation == null ? null : new RevocationView(
-                revocation.getRevocationId(), payload.approver(), revocation.getReason(), revocation.getRevokedAt());
-        return new ApprovalView(approval.getApprovalId(), payload.approver(), approval.getApprovedAt(),
+                revocation.getRevocationId(), payload.getApprover(), revocation.getReason(), revocation.getRevokedAt());
+        return new ApprovalView(approval.getApprovalId(), payload.getApprover(), approval.getApprovedAt(),
                 revocation == null ? ApprovalEffect.VALID : ApprovalEffect.REVOKED, revocationView);
     }
 
@@ -330,8 +331,8 @@ public class ApprovalService implements IApprovalStatus {
     private static void requireConditions(List<Condition> conditions) {
         Map<String, String> fields = new LinkedHashMap<>();
         for (Condition condition : conditions) {
-            if (!condition.ok()) {
-                fields.put(condition.key(), condition.label());
+            if (!condition.isOk()) {
+                fields.put(condition.getKey(), condition.getLabel());
             }
         }
         if (!fields.isEmpty()) {

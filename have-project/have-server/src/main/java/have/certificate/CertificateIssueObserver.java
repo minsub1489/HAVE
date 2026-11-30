@@ -13,6 +13,7 @@ import have.work.status.WorkStatusSubject;
 
 import org.springframework.stereotype.Component;
 
+/** 옵서버 패턴의 ConcreteObserver. 승인되면 같은 트랜잭션에서 증명서 발급 요청을 남긴다. 담당 C. */
 @Component
 public class CertificateIssueObserver implements WorkStatusObserver {
 

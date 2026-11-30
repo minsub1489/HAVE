@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+/** 공개 검증 (06 Verification · IVerificationAPI, UC08). 서명 · 효력 · 파일을 따로 판정한다. 담당 C. */
 @Service
 public class VerificationService {
 
@@ -63,15 +64,15 @@ public class VerificationService {
         boolean signed = signingKeys.verify(certificate.getKeyId(), certificate.getImmutablePayload(),
                 certificate.getSignature());
         CertificatePayload payload = signed ? CertificatePayload.parse(certificate.getImmutablePayload()) : null;
-        String approvedHash = payload == null ? target.getFileHash() : payload.fileHash();
+        String approvedHash = payload == null ? target.getFileHash() : payload.getFileHash();
         FileVerdict file = getFileVerdict(fileHash, approvedHash);
         CertificatePayload details = includeDetails ? payload : null;
 
         audit.record(target.getWorkId(), null, AuditAction.VERIFY, AuditPayload.of(target.getVersionNo()));
-        return new VerificationResult(details == null ? null : details.title(), validity.getVersionNo(),
-                details == null ? null : details.fileName(), includeDetails ? approvedHash : null,
+        return new VerificationResult(details == null ? null : details.getTitle(), validity.getVersionNo(),
+                details == null ? null : details.getFileName(), includeDetails ? approvedHash : null,
                 CertificatePayload.getSerial(certificate),
-                details == null ? null : details.approver().name(), details == null ? null : details.approvedAt(),
+                details == null ? null : details.getApprover().getName(), details == null ? null : details.getApprovedAt(),
                 certificate.getIssuedAt(), signed ? SignatureVerdict.PASS : SignatureVerdict.FAIL,
                 validity.getEffect(), validity.getLatestVersionNo(), validity.isLatest(),
                 revocation == null ? null : revocation.getRevokedAt(),

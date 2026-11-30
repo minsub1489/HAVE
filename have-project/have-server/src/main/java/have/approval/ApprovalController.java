@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
+/** 승인 건 조회 · 승인 · 반려 · 철회 진입점 (docs/api.md 6절). 담당 C. */
 @RestController
 public class ApprovalController {
 
