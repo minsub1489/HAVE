@@ -168,6 +168,14 @@ class AuthorizationPolicyTest {
         policy.addMember(WORK, 2L, MemberRole.REVIEWER);
         policy.addMember(WORK, 4L, MemberRole.APPROVER);
 
+        for (org.junit.jupiter.api.function.Executable unknown : new org.junit.jupiter.api.function.Executable[] {
+                () -> policy.addMember(WORK, 99L, MemberRole.AUTHOR), () -> policy.setMember(WORK, MemberRole.REVIEWER, 99L)}) {
+            ApiException e = assertThrows(ApiException.class, unknown);
+            assertEquals(HttpStatus.BAD_REQUEST, e.getStatus(), "없는 사용자");
+            assertEquals("사용자를 찾을 수 없어요. 목록에서 다시 골라 주세요.", e.getMessage());
+        }
+        assertEquals(2L, policy.getMembers(WORK, MemberRole.REVIEWER).get(0).getUserId(), "거절되면 그대로다");
+
         ApiException reviewer = assertThrows(ApiException.class, () -> policy.addMember(WORK, 3L, MemberRole.REVIEWER));
         assertEquals(HttpStatus.CONFLICT, reviewer.getStatus());
         assertEquals("이 작업의 검토자와 최종 승인자는 바꿀 수 없어요. 처음 지정한 사람에게 요청해 주세요.", reviewer.getMessage());

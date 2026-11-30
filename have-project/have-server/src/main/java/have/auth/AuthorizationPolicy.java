@@ -26,6 +26,7 @@ public class AuthorizationPolicy implements IAuthorization {
     static final String LOGIN_FAILED = "이메일 또는 비밀번호가 맞지 않아요.";
     static final String LOGIN_REQUIRED = "로그인이 필요해요.";
     static final String DESIGNATED_FIXED = "이 작업의 검토자와 최종 승인자는 바꿀 수 없어요. 처음 지정한 사람에게 요청해 주세요.";
+    static final String USER_NOT_FOUND = "사용자를 찾을 수 없어요. 목록에서 다시 골라 주세요.";
 
     /** 사용자 찾기(getUsers)가 돌려주는 최대 인원(docs/api.md 3.4) */
     static final int USER_LIMIT = 20;
@@ -113,6 +114,7 @@ public class AuthorizationPolicy implements IAuthorization {
         if (role == null) {
             throw ApiException.badRequest("역할을 선택해 주세요.");
         }
+        requireUser(userId);
         if (DESIGNATED.contains(role)) {
             for (WorkMember member : users.getMembers(workId, role)) {
                 if (member.getUserId() == userId) {
@@ -142,8 +144,16 @@ public class AuthorizationPolicy implements IAuthorization {
         if (role == null || !DESIGNATED.contains(role)) {
             throw ApiException.badRequest("검토자나 최종 승인자만 바꿀 수 있어요.");
         }
+        requireUser(userId);
         users.deleteMembers(workId, role);
         users.saveMember(new WorkMember(workId, userId, role));
+    }
+
+    /** 없는 사용자를 구성원으로 둘 수 없다(묶음 9) */
+    private void requireUser(long userId) {
+        if (users.getById(userId) == null) {
+            throw ApiException.badRequest(USER_NOT_FOUND);
+        }
     }
 
     /** 사용자가 구성원인 작업의 ID(작은 번호부터, 중복 없음). role이 null이면 역할과 상관없이 모두. */

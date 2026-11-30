@@ -355,6 +355,89 @@ class ApprovalFlowTest {
         verify(audit, times(1)).record(eq(WORK_ID), eq(APPROVER.getUserId()), eq(AuditAction.SHARE_LINK_DISABLED), any());
     }
 
+    @Test
+    void 승인_건은_통과한_검토가_있어야_생기고_구성원만_본다() {
+        when(reviews.isPassed(VERSION_ID)).thenReturn(false);
+        assertStatus(HttpStatus.NOT_FOUND, () -> approvals.getApprovalCase(VERSION_ID));
+        when(reviews.isPassed(VERSION_ID)).thenReturn(true);
+        when(work.getReviewTarget(VERSION_ID)).thenReturn(target(WorkStatus.IN_REVIEW, 1, 5, FILE_HASH));
+        assertStatus(HttpStatus.NOT_FOUND, () -> approvals.getApprovalCase(VERSION_ID));
+        when(work.getReviewTarget(VERSION_ID)).thenReturn(target(WorkStatus.APPROVAL_PENDING, 1, 5, FILE_HASH));
+        when(authorization.isAuthorized(APPROVER.getUserId(), WORK_ID, AuthAction.VIEW)).thenReturn(false);
+        assertStatus(HttpStatus.FORBIDDEN, () -> approvals.getApprovalCase(VERSION_ID));
+    }
+
+    @Test
+    void 승인_조건은_조회한_사람과_그_사이의_변경을_반영한다() {
+        long caseId = approvals.getApprovalCase(VERSION_ID).caseId();
+        User other = new User(9L, "다른 사람", null, null);
+        when(authorization.getCurrentUser()).thenReturn(other);
+        when(authorization.isAuthorized(9L, WORK_ID, AuthAction.VIEW)).thenReturn(true);
+        assertThat(approvals.getApprovalCase(VERSION_ID).conditions()).filteredOn(c -> !c.ok()).extracting(ApprovalCaseResponse.Condition::key)
+                .containsExactly("actor");
+        when(authorization.getCurrentUser()).thenReturn(APPROVER);
+        when(reviews.isPassed(VERSION_ID)).thenReturn(false);
+        when(work.getReviewTarget(VERSION_ID)).thenReturn(target(WorkStatus.APPROVAL_PENDING, 2, 5, HashTool.getTextSha256("바뀐 파일")));
+        assertThat(approvals.getApprovalCase(VERSION_ID).conditions()).filteredOn(c -> !c.ok()).extracting(ApprovalCaseResponse.Condition::key)
+                .containsExactly("review", "revision", "file");
+        assertThatThrownBy(() -> approvals.approve(caseId, KEY, 5)).isInstanceOfSatisfying(ApiException.class, error -> {
+            assertThat(error.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(error.getMessage()).startsWith("승인 조건을 충족하지 않아요: ");
+            assertThat(error.getFields()).containsOnlyKeys("review", "revision", "file");
+        });
+        assertStatus(HttpStatus.NOT_FOUND, () -> approvals.approve(999L, KEY, 5));
+    }
+
+    @Test
+    void 다른_서브시스템이_읽는_승인_결과와_효력() {
+        assertThat(approvals.getCurrentValidity(999L).getEffect()).isEqualTo(ApprovalEffect.NONE);
+        assertStatus(HttpStatus.NOT_FOUND, () -> approvals.getApprovalResult(999L));
+        assertStatus(HttpStatus.NOT_FOUND, () -> approvals.getApprovedTarget(999L));
+        ApprovalCaseResponse approved = approve();
+        long approvalId = approved.approval().approvalId();
+        var result = approvals.getApprovalResult(approvalId);
+        assertThat(result.getApproverId()).isEqualTo(APPROVER.getUserId());
+        assertThat(result.getVersionId()).isEqualTo(VERSION_ID);
+        assertThat(approvals.getCurrentValidity(approvalId).getEffect()).isEqualTo(ApprovalEffect.VALID);
+        assertThat(approvals.getRevocation(approvalId)).isNull();
+        when(reviews.getConfirmedResult(VERSION_ID)).thenReturn(null);
+        assertThatThrownBy(() -> approvals.getApprovalResult(approvalId)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void 증명서는_구성원만_보고_없으면_404이며_지난_만료로는_공유하지_못한다() {
+        ApprovalCaseResponse approved = approve();
+        long certId = approved.certificateId(), approvalId = approved.approval().approvalId();
+        assertStatus(HttpStatus.CONFLICT, () -> certificates.createShareLink(certId, null));
+        issuer(signingKeys).issue(approvalId);
+        assertThat(certificates.getCertificateData(certId).getSigningState()).isEqualTo(SigningState.READY);
+        assertThat(certificates.getSignature(certId)).isNotBlank();
+        assertThat(certificates.getCertificate(certId).serial()).matches("HAVE-[0-9]{4}-[0-9A-F]{6}");
+        assertStatus(HttpStatus.BAD_REQUEST, () -> certificates.createShareLink(certId, Instant.now().minusSeconds(1)));
+        assertStatus(HttpStatus.NOT_FOUND, () -> certificates.getCertificate(999L));
+        assertStatus(HttpStatus.NOT_FOUND, () -> certificates.getCertificateByApproval(999L));
+        assertStatus(HttpStatus.NOT_FOUND, () -> certificates.getCertificateData(999L));
+        assertStatus(HttpStatus.CONFLICT, () -> certificates.disableShareLink(999L));
+        when(authorization.isAuthorized(APPROVER.getUserId(), WORK_ID, AuthAction.VIEW)).thenReturn(false);
+        assertStatus(HttpStatus.FORBIDDEN, () -> certificates.getCertificate(certId));
+        assertStatus(HttpStatus.FORBIDDEN, () -> certificates.createShareLink(certId, null));
+        assertStatus(HttpStatus.FORBIDDEN, () -> certificates.retryIssue(certId));
+    }
+
+    @Test
+    void 공개_검증은_해시_형식을_보고_서명이_다른_키면_통과시키지_않는다() {
+        ApprovalCaseResponse approved = approve();
+        issuer(signingKeys).issue(approved.approval().approvalId());
+        var share = certificates.createShareLink(approved.certificateId(), null);
+        VerificationService verification = new VerificationService(certificates, approvals, signingKeys, audit);
+        assertStatus(HttpStatus.BAD_REQUEST, () -> verification.verify(share.token(), "abc"));
+        assertStatus(HttpStatus.NOT_FOUND, () -> verification.verify("짧은 토큰", null));
+        VerificationService other = new VerificationService(certificates, approvals,
+                new CertificateSigningKeys(keysDirectory.resolve("other").toString()), audit);
+        assertThat(other.verify(share.token(), FILE_HASH).signature()).isEqualTo(SignatureVerdict.FAIL);
+        assertThat(other.verify(share.token(), FILE_HASH).effect()).isEqualTo(ApprovalEffect.VALID);
+    }
+
     private ApprovalCaseResponse approve() {
         return approvals.approve(approvals.getApprovalCase(VERSION_ID).caseId(), KEY, 5);
     }

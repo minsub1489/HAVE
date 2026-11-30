@@ -381,6 +381,7 @@ const SCENARIOS = {
     checkRejected('검토 기한이 지났으면 400', await request({ dueDate: getDate(-1) }), 400, '검토 기한은 오늘 이후 날짜로 선택해 주세요.');
     checkRejected('작성자를 검토자로 지정하면 400', await request({ reviewerId: IDS.author }), 400, '작성자 본인은 검토자가 될 수 없어요.');
     checkRejected('최종 승인자가 검토자와 같으면 400', await request({ approverId: IDS.reviewer }), 400, '최종 승인자는 작성자 · 검토자와 다른 사람이어야 해요.');
+    checkRejected('없는 사용자를 검토자로 지정하면 400', await request({ reviewerId: 999 }), 400, '사용자를 찾을 수 없어요.');
     checkRejected('승인 전에 새 버전을 등록하면 409', await send('author', 'POST', path, getUpload(createPdf(), { changeReason: '수정' })), 409, '승인 완료된 작업에만 새 버전을 등록할 수 있어요.');
     const requested = await call('author', 'POST', `${base}/review-requests`, { body: REQUEST });
     const challenges = await call('author', 'GET', `/api/review-requests/${requested.requestId}/challenges`);

@@ -103,6 +103,8 @@ class JdbcPersistencePostgresTest {
     private INotification notifications;
     @Autowired
     private NotificationGateway inbox;
+    @Autowired
+    private List<TableMapping<?>> mappings;
 
     @DynamicPropertySource
     static void setDatabaseProperties(DynamicPropertyRegistry registry) {
@@ -217,6 +219,12 @@ class JdbcPersistencePostgresTest {
                 new AuditEvent(null, workId, 1, null, AuditAction.VERIFY, null, AT, HashTool.ZERO_HASH, "a".repeat(64)));
         assertInsertRoundTrip(persistence, new NotificationMapping(),
                 new Notification(null, userId, versionId, NotificationType.REVIEW_REQUESTED, AT, null));
+    }
+
+    @Test
+    void 모든_저장_대응이_jdbc에서_저장한_값을_그대로_읽는다() {
+        Set<Class<?>> checked = StorageSamples.assertAll(persistence, mappings);
+        assertEquals(31, checked.size());
     }
 
     @Test
