@@ -10,6 +10,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -29,6 +33,7 @@ import have.certificate.CertificateService;
 import have.certificate.CertificateSigningKeys;
 import have.certificate.ShareLink;
 import have.common.ApiException;
+import have.common.ApiExceptionHandler;
 import have.common.HashTool;
 import have.common.code.ApprovalEffect;
 import have.common.code.AuditAction;
@@ -50,6 +55,7 @@ import have.persistence.approval.RevocationMapping;
 import have.persistence.approval.ShareLinkMapping;
 import have.review.ConfirmedResult;
 import have.review.IReviewResult;
+import have.verification.VerificationController;
 import have.verification.VerificationResult.FileVerdict;
 import have.verification.VerificationResult.SignatureVerdict;
 import have.verification.VerificationService;
@@ -62,6 +68,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class ApprovalFlowTest {
 
@@ -226,6 +234,64 @@ class ApprovalFlowTest {
         assertStatus(HttpStatus.NOT_FOUND, () -> verification.verify("2".repeat(32), null));
         assertStatus(HttpStatus.NOT_FOUND, () -> verification.verify(null, null));
         verify(audit, times(4)).record(eq(WORK_ID), isNull(), eq(AuditAction.VERIFY), any());
+    }
+
+    @Test
+    void 공개_API에서_번호로_승인_효력과_파일_일치를_확인한다() throws Exception {
+        ApprovalCaseResponse approved = approve();
+        long approvalId = approved.approval().approvalId();
+        issuer(signingKeys).issue(approvalId);
+        String serial = certificates.getCertificate(approved.certificateId()).serial();
+        var share = certificates.createShareLink(approved.certificateId(), null);
+        approvals.revoke(approvalId, KEY, "오류 확인");
+        when(work.getReviewTarget(VERSION_ID)).thenReturn(target(WorkStatus.APPROVED, 2, 6, FILE_HASH));
+
+        var mvc = MockMvcBuilders.standaloneSetup(new VerificationController(
+                new VerificationService(certificates, approvals, signingKeys, audit)))
+                .setControllerAdvice(new ApiExceptionHandler()).build();
+        String path = "/api/public/verifications";
+
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content("""
+                {"serial": " %s ", "fileHash": "%s"}
+                """.formatted(serial.toLowerCase(java.util.Locale.ROOT), FILE_HASH)))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.serial").value(serial))
+                .andExpect(jsonPath("$.signature").value("PASS"))
+                .andExpect(jsonPath("$.effect").value("REVOKED"))
+                .andExpect(jsonPath("$.latestVersionNo").value(2))
+                .andExpect(jsonPath("$.file").value("MATCH"))
+                .andExpect(jsonPath("$.title").doesNotExist())
+                .andExpect(jsonPath("$.approver").doesNotExist())
+                .andExpect(jsonPath("$.fileName").doesNotExist())
+                .andExpect(jsonPath("$.fileHash").doesNotExist())
+                .andExpect(jsonPath("$.revocationReason").doesNotExist());
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content("""
+                {"token": "%s", "serial": "%s"}
+                """.formatted(share.token(), serial)))
+                .andExpect(status().isBadRequest());
+        verify(audit, times(1)).record(eq(WORK_ID), isNull(), eq(AuditAction.VERIFY), any());
+    }
+
+    @Test
+    void 번호_검증은_유효한_공유_링크가_있는_증명서만_찾는다() {
+        ApprovalCaseResponse approved = approve();
+        long certId = approved.certificateId();
+        issuer(signingKeys).issue(approved.approval().approvalId());
+        String serial = certificates.getCertificate(certId).serial();
+        VerificationService verification = new VerificationService(certificates, approvals, signingKeys, audit);
+        assertStatus(HttpStatus.NOT_FOUND, () -> verification.verifyBySerial(serial, null));
+
+        certificateRepository.saveLink(new ShareLink(null, certId, HashTool.getTextSha256("만료"),
+                Instant.now().minusSeconds(1), null));
+        assertStatus(HttpStatus.NOT_FOUND, () -> verification.verifyBySerial(serial, null));
+        var share = certificates.createShareLink(certId, null);
+        assertThat(verification.verifyBySerial(serial, null).file()).isEqualTo(FileVerdict.NOT_CHECKED);
+
+        certificates.disableShareLink(share.linkId());
+        assertStatus(HttpStatus.NOT_FOUND, () -> verification.verifyBySerial(serial, null));
+        assertStatus(HttpStatus.NOT_FOUND, () -> verification.verifyBySerial("잘못된 번호", null));
+        verify(audit, times(1)).record(eq(WORK_ID), isNull(), eq(AuditAction.VERIFY), any());
     }
 
     @Test

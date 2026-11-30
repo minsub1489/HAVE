@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Set;
 
 import have.certificate.Certificate;
+import have.certificate.CertificatePayload;
 import have.common.code.SigningState;
 import have.persistence.TableMapping;
 
@@ -45,6 +46,7 @@ public class CertificateMapping implements TableMapping<Certificate> {
         row.put("signature", entity.getSignature());
         row.put("key_id", entity.getKeyId());
         row.put("issued_at", entity.getIssuedAt());
+        row.put("serial", CertificatePayload.getSerial(entity));
         return row;
     }
 

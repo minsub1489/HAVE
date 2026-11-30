@@ -5,6 +5,8 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -35,6 +37,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class CertificateService implements ICertificateData {
+
+    private static final Pattern SERIAL = Pattern.compile("HAVE-[0-9]{2}(0[1-9]|1[0-2])-[0-9A-F]{6}");
 
     private final CertificateRepository certificates;
     private final ApprovalRepository approvals;
@@ -152,6 +156,20 @@ public class CertificateService implements ICertificateData {
         }
         Certificate certificate = certificates.getById(link.getCertificateId());
         if (certificate == null || certificate.getSigningState() != SigningState.READY) {
+            throw unidentified();
+        }
+        return certificate;
+    }
+
+    /** UC08: 유효한 공유 링크가 하나 이상 있는 증명서를 번호로 조회한다. */
+    public Certificate getCertificateBySerial(String serial, Instant now) {
+        String normalized = serial == null ? "" : serial.strip().toUpperCase(Locale.ROOT);
+        if (!SERIAL.matcher(normalized).matches()) {
+            throw unidentified();
+        }
+        Certificate certificate = certificates.getBySerial(normalized);
+        if (certificate == null || certificates.getLinks(certificate.getCertificateId()).stream()
+                .noneMatch(link -> getState(link, now).equals("ACTIVE"))) {
             throw unidentified();
         }
         return certificate;

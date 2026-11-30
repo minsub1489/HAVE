@@ -29,7 +29,7 @@ test('공개 API에는 토큰과 해시만 보내고 쿠키와 리다이렉트�
   const example = { signature: 'PASS', effect: 'VALID', file: 'NOT_CHECKED', isLatest: true };
   const signal = new AbortController().signal;
   for (const fileHash of [null, 'a'.repeat(64)]) {
-    const result = await verify('share-token', fileHash, signal, async (path, options) => {
+    const result = await verify({ token: 'share-token' }, fileHash, signal, async (path, options) => {
       assert.equal(path, '/api/public/verifications');
       assert.equal(options.method, 'POST');
       assert.equal(options.headers['Content-Type'], 'application/json');
@@ -43,11 +43,22 @@ test('공개 API에는 토큰과 해시만 보내고 쿠키와 리다이렉트�
   }
 });
 
+test('증명서 번호와 PDF 해시로 검증할 때 공유 토큰을 보내지 않는다', async () => {
+  const serial = 'HAVE-2612-9F3A1C';
+  const fileHash = 'a'.repeat(64);
+  const signal = new AbortController().signal;
+  await verify({ serial }, fileHash, signal, async (path, options) => {
+    assert.equal(path, '/api/public/verifications');
+    assert.deepEqual(JSON.parse(options.body), { serial, fileHash });
+    return Response.json({ file: 'MATCH' });
+  });
+});
+
 test('404는 대상 없음으로 받고 서버 오류나 잘못된 JSON은 실패로 처리한다', async () => {
   const signal = new AbortController().signal;
-  assert.equal(await verify('missing', null, signal, async () => new Response(null, { status: 404 })), null);
-  await assert.rejects(verify('sample', null, signal, async () => new Response(null, { status: 503 })));
-  await assert.rejects(verify('sample', null, signal, async () => Response.json([])), /응답 형식/);
+  assert.equal(await verify({ token: 'missing' }, null, signal, async () => new Response(null, { status: 404 })), null);
+  await assert.rejects(verify({ token: 'sample' }, null, signal, async () => new Response(null, { status: 503 })));
+  await assert.rejects(verify({ token: 'sample' }, null, signal, async () => Response.json([])), /응답 형식/);
 });
 
 test('승인 철회와 후속 버전이 있어도 서명과 파일 결과를 따로 반환한다', () => {
