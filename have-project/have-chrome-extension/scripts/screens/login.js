@@ -40,6 +40,7 @@ function showLoginRoute(message = '', focus = true) {
   serverUser = null;
   state = HaveServerState.createEmptyState();   // 이전 계정의 데이터를 남기지 않는다
   reviewerActor = approverActor = notifUser = '';
+  setExtensionBadge();
   loginError = message;
   route = '#login';
   history.replaceState(null, '', route);

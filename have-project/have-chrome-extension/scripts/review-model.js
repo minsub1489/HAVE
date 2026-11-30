@@ -19,6 +19,12 @@
       return false;
     });
   }
+  /** 로그인한 사용자(user: { userId, name })가 지금 할 일의 수: 내 확인 필요 + 등록을 마치지 않은 작업 + 검토할 작업 + 승인할 작업. 배지와 팝업이 쓴다 (묶음 7) */
+  function getTodoCount(state, user) {
+    const mine = { ...state, works: state.works.filter(w => w.ownerId === user.userId) };
+    return model.getWorks(mine, '', 'attention').length + (state.pendingWorks || []).filter(w => w.ownerId === user.userId).length
+      + getPendingWorks(state, 'review', user.name).length + getPendingWorks(state, 'approval', user.name).length;
+  }
   /** 최종 승인자가 처리할 승인 완료 작업 (철회 · 발급 재시도) */
   function getApprovedWorks(state, actor) {
     return state.works.filter(work => work.versions.some(v => v.approval && v.request?.approver === actor));
@@ -237,6 +243,6 @@
     return next;
   }
 
-  return { getPendingWorks, getApprovedWorks, isFileIntact, startReview, getReviewBlockers, getRevisionBlockers, isPassed, submitReview, requestRevision,
+  return { getPendingWorks, getTodoCount, getApprovedWorks, isFileIntact, startReview, getReviewBlockers, getRevisionBlockers, isPassed, submitReview, requestRevision,
     getApprovalConditions, approve, reject, processOutbox, retryIssue, revoke };
 });

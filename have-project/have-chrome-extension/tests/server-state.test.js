@@ -44,9 +44,9 @@ async function getState(email, overrides) {
   return { state: await serverState.load(fixture[email].user), api };
 }
 
-test('로더는 작업 → 검토 → 승인 → 증명서 → 알림 순서로 등록된다', () => {
+test('로더는 작업 → 검토 → 승인 → 증명서 → 이력 → 알림 순서로 등록된다', () => {
   const { serverState } = getModules(getApi('haneul@have.test'));
-  assert.deepEqual(serverState.getLoaderNames(), ['work', 'review', 'approval', 'certificate', 'notification']);
+  assert.deepEqual(serverState.getLoaderNames(), ['work', 'review', 'approval', 'certificate', 'history', 'notification']);
 });
 
 test('작성자: 승인 완료 작업이 1.1.0 모양의 state가 된다', async () => {

@@ -447,6 +447,26 @@ const SCENARIOS = {
     checkEqual('바뀐 파일이면 v2 등록 201', [v2.status, v2.body.versionNo, v2.body.changeReason], [201, 2, '3장을 보완했어요.']);
     await call('author', 'POST', `/api/versions/${v2.body.versionId}/risk-assessments`, { body: RISK });
     checkRejected('v2에서 검토자를 바꾸면 409', await send('author', 'POST', `/api/versions/${v2.body.versionId}/review-requests`, { body: { ...REQUEST, reviewerId: 3 } }), 409, '이 작업의 검토자와 최종 승인자는 바꿀 수 없어요.');
+  }],
+
+  // S12 이력과 알림 (묶음 7). DB의 한 행을 고쳤을 때의 경고는 서버 테스트(HistoryFlowTest)와 jdbc 점검에서 본다
+  S12: ['이력과 알림', async () => {
+    const work = await createApproved('점검 S12');
+    await getIssued(work.certificateId);
+    const path = `/api/works/${work.workId}`;
+    const history = await call('author', 'GET', `${path}/history`);
+    checkEqual('등록부터 발급까지 시간 역순으로 남는다', history.map(e => e.action), ['ISSUE_CERTIFICATE', 'APPROVE', 'PASS_REVIEW', 'START_REVIEW', 'SUBMIT_ANSWERS', 'REQUEST_REVIEW', 'ASSESS_RISK', 'ADD_CONTRIBUTION', 'UPLOAD_VERSION', 'CREATE_WORK']);
+    check('시각이 뒤섞이지 않는다', history.every((e, i) => !i || history[i - 1].occurredAt >= e.occurredAt));
+    checkEqual('유형으로 거른다', (await call('author', 'GET', `${path}/history?type=review`)).map(e => e.action), ['PASS_REVIEW', 'START_REVIEW']);
+    checkEqual('최신 상태는 마지막 이력', await call('approver', 'GET', `${path}/status`).then(s => [s.eventCount, s.lastEvent.action]), [10, 'ISSUE_CERTIFICATE']);
+    checkEqual('해시 사슬 이상 없음', await call('reviewer', 'GET', `${path}/history/chain`).then(c => [c.valid, c.eventCount, c.brokenEventId]), [true, 10, null]);
+    checkRejected('구성원이 아니면 이력을 볼 수 없다(403)', await send('outsider', 'GET', `${path}/history`), 403, '이 작업의 구성원만 이력을 볼 수 있어요.');
+    checkRejected('모르는 유형이면 400', await send('author', 'GET', `${path}/history?type=nope`), 400, '기록 유형을 확인해 주세요.');
+    const item = (await call('author', 'GET', '/api/notifications?unread=true')).find(n => n.type === 'CERTIFICATE_ISSUED' && n.versionId === work.versionId);
+    const read = await send('author', 'POST', `/api/notifications/${item.notificationId}/read`);
+    checkEqual('알림을 읽으면 읽은 시각이 남는다', [read.status, !!read.body.readAt], [200, true]);
+    check('읽지 않은 알림에서 빠진다', !(await call('author', 'GET', '/api/notifications?unread=true')).some(n => n.notificationId === item.notificationId));
+    checkEqual('남의 알림은 404', (await send('reviewer', 'POST', `/api/notifications/${item.notificationId}/read`)).status, 404);
   }]
 };
 

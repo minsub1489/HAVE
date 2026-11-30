@@ -78,8 +78,9 @@ function showFootnote() { return `<footer class="footnote">${showIcon('info')}<s
 
 // ── 배지·동기화 ───────────────────────────────────────────────
 function setExtensionBadge() {
-  if (!state?.works || !globalThis.chrome?.runtime?.sendMessage) return;
-  try { chrome.runtime.sendMessage({ type: 'HAVE_BADGE_UPDATE', count: M.getWorks(getMyState(), '', 'attention').length }).catch(() => {}); } catch {}
+  if (!globalThis.chrome?.runtime?.sendMessage) return;
+  const count = serverUser && state?.works ? R.getTodoCount(state, serverUser) : 0;   // 로그아웃하면 지운다
+  try { chrome.runtime.sendMessage({ type: 'HAVE_BADGE_UPDATE', count }).catch(() => {}); } catch {}
 }
 function openCurrentRouteInTab() {
   const hash = route || '#works';

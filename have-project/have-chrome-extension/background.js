@@ -1,30 +1,16 @@
 'use strict';
-importScripts('scripts/api/api-client.js');
-/* HAVE 서비스 워커 (1123) — 확장 프로그램 아이콘의 배지(내 확인 필요 수)와 전체 탭 열기 */
-const DB_NAME = 'have-extension-1123';
-const ATTENTION = ['CHALLENGE_PENDING', 'REVISION_REQUIRED', 'SUBMITTED'];
+importScripts('scripts/core.js', 'scripts/model.js', 'scripts/review-model.js', 'scripts/api/api-client.js', 'scripts/api/server-state.js',
+  'scripts/api/auth-api.js', 'scripts/api/work-api.js', 'scripts/api/review-api.js');
+/* HAVE 서비스 워커 — 확장 프로그램 아이콘의 배지(지금 할 일의 수)와 전체 탭 열기
+   묶음 7(1130): 배지를 서버 데이터로 센다. 화면과 팝업은 불러올 때마다 HAVE_BADGE_UPDATE로 알려 준다. */
 
-async function getAttentionCount() {
-  if (!self.indexedDB) return null;
+/** 로그인한 사용자의 할 일 수. 로그인 전이면 0, 서버에 연결하지 못하면 null(배지를 그대로 둔다) */
+async function getTodoCount() {
   try {
-    const db = await new Promise((resolve, reject) => {
-      const req = self.indexedDB.open(DB_NAME, 1);
-      req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains('workspace')) req.result.createObjectStore('workspace'); };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-    const record = await new Promise((resolve, reject) => {
-      const tx = db.transaction('workspace', 'readonly');
-      const getReq = tx.objectStore('workspace').get('current');
-      tx.oncomplete = () => resolve(getReq.result || null);
-      tx.onabort = () => reject(tx.error);
-    });
-    db.close();
-    const works = record?.data?.works;
-    if (!Array.isArray(works)) return 0;
-    return works.filter(w => ATTENTION.includes(w?.versions?.at?.(-1)?.status)).length;
-  } catch {
-    return null;
+    const user = await HaveAuthApi.getCurrentUser();
+    return user ? HaveReviewModel.getTodoCount(await HaveServerState.load(user), user) : 0;
+  } catch (error) {
+    return error?.status === 401 ? 0 : null;
   }
 }
 async function setBadge(count) {
@@ -32,7 +18,7 @@ async function setBadge(count) {
   await chrome.action.setBadgeBackgroundColor({ color: '#0F766E' });
   await chrome.action.setBadgeText({ text: Number.isFinite(n) && n > 0 ? String(n) : '' });
 }
-async function refreshBadge() { const count = await getAttentionCount(); if (count !== null) await setBadge(count); }
+async function refreshBadge() { const count = await getTodoCount(); if (count !== null) await setBadge(count); }
 async function openAppTab(hash = '#works') {
   const targetUrl = chrome.runtime.getURL('app.html') + (hash.startsWith('#') ? hash : '#' + hash);
   const baseUrl = chrome.runtime.getURL('app.html');
