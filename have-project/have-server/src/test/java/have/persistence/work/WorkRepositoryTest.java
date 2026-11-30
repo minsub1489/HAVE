@@ -17,7 +17,6 @@ import have.common.code.EvidenceType;
 import have.common.code.RevisionState;
 import have.common.code.WorkStatus;
 import have.persistence.StubPersistence;
-import have.persistence.TableMapping;
 import have.work.model.AiDisclosure;
 import have.work.model.AiToolUsage;
 import have.work.model.Contribution;
@@ -36,19 +35,13 @@ class WorkRepositoryTest {
 
     static final Instant AT = Instant.parse("2026-11-30T05:12:44Z");
 
-    static List<TableMapping<?>> getMappings() {
-        return List.of(new WorkMapping(), new WorkVersionMapping(), new AiDisclosureMapping(), new AiToolUsageMapping(),
-                new ContributionMapping(), new EvidenceItemMapping(), new VersionEvidenceMapping(), new RevisionMapping(),
-                new RevisionDraftFileMapping(), new FeedbackResponseMapping());
-    }
-
     StubPersistence persistence;
     WorkRepository works;
     RevisionRepository revisions;
 
     @BeforeEach
     void setUp() {
-        persistence = new StubPersistence(getMappings());
+        persistence = new StubPersistence(WorkMappings.getAll());
         works = new WorkRepository(persistence);
         revisions = new RevisionRepository(persistence);
     }
