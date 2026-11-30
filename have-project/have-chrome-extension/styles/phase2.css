@@ -1,1 +1,11 @@
 /* 2단계(서버 연동)에 더하는 스타일. have.css · have-1123.css(1.1.0 원본)는 고치지 않고 새 스타일은 여기에 둔다. */
+
+/* 묶음 1: 등록 이어서 하기 — 저장된 줄과 진행 상황 */
+.reg-saved { margin-bottom: 24px; }
+.reg-saved-row { align-items: center; }
+.reg-saved-row .grow { flex: 1 1 180px; }
+.reg-saved-row .icon, .reg-progress .icon { width: 16px; height: 16px; }
+.reg-progress { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 12px 0 0; padding: 0; }
+.reg-progress li { display: flex; align-items: center; gap: 6px; }
+.reg-progress li[data-done="false"] { color: var(--color-muted); }
+.attention-strip:has(+ .attention-strip) { margin-bottom: 12px; }

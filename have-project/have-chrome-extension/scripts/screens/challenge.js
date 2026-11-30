@@ -5,7 +5,7 @@
 
 function showChallenge(work) {
   const v = M.getLatestVersion(work);
-  if (!v.request) return showNotice('진행 중인 검토 요청이 없어요', v.status === 'SUBMITTED' ? '검토를 다시 요청하면 이해 확인 과제가 배정돼요.' : '작업 정보를 확인해 주세요.', 'neutral', v.status === 'SUBMITTED' ? `<div class="space-top">${showLink(getWorkRoute(work, 'request'), '검토 다시 요청', 'btn primary')}</div>` : '');
+  if (!v.request) return showNotice('진행 중인 검토 요청이 없어요', v.status === 'SUBMITTED' ? (isRegistrationOpen(work) ? '검토를 요청하면 이해 확인 과제가 배정돼요.' : '검토를 다시 요청하면 이해 확인 과제가 배정돼요.') : '작업 정보를 확인해 주세요.', 'neutral', v.status === 'SUBMITTED' ? `<div class="space-top">${showLink(getNextRoute(work), getNextLabel(work), 'btn primary')}</div>` : '');
   const challenges = v.request.challenges, editable = v.status === 'CHALLENGE_PENDING';
   const level = M.getVersionLevel(v), rule = M.getGateRule(level);
   if (!answerDraft || answerDraft.versionId !== v.id) answerDraft = { versionId: v.id, answers: challenges.map(c => c.answer), confidence: challenges.map(c => c.confidence) };

@@ -1,16 +1,33 @@
 /* HAVE 화면 — 작업 목록 · 작업 상세 개요 (WorkListView · WorkDetailView) — UC09 목록, 공통
    담당: A
-   app.js(1.1.0)에서 옮겨 온 코드다(1128, 동작은 그대로). app.js의 상태 변수와 공통 도구를 그대로 쓰므로 app.html에서 app.js 다음에 불러온다. */
+   app.js(1.1.0)에서 옮겨 온 코드다(1128). app.js의 상태 변수와 공통 도구를 그대로 쓰므로 app.html에서 app.js 다음에 불러온다.
+   묶음 1(1130): PDF 열기 · 내려받기를 서버에 연결, 등록을 마치지 않은 작업의 '등록을 이어서 하기' */
 'use strict';
+
+/** 결과물은 등록했지만 검토를 한 번도 요청하지 않은 작업인가(취소한 요청도 없음). 등록이 중간에 멈춘 것이다 */
+function isRegistrationOpen(work) {
+  const v = M.getLatestVersion(work);
+  return v.status === 'SUBMITTED' && !v.request && !v.canceledRequests.length;
+}
+
+/** 새 버전을 등록할 수 있는 작업인가. 이전 승인의 증명서 발급이 끝난 뒤에만(design-changes 열린 항목 7) */
+function isNewVersionOpen(work) {
+  const v = M.getLatestVersion(work);
+  return work.ownerId === serverUser?.userId && v.status === 'APPROVED' && v.certificate?.signingState !== 'PENDING';
+}
+
+const getRegisterRoute = work => '#new/' + work.id;
 
 function showWorkList() {
   const attentionOnly = route === '#attention';
   const counts = { all: getMyState().works.length, attention: M.getWorks(getMyState(), '', 'attention').length, ongoing: M.getWorks(getMyState(), '', 'ongoing').length, approved: M.getWorks(getMyState(), '', 'approved').length };
   const metrics = [['전체 작업', counts.all, 'file', '버전별 기록을 한곳에서'], ['내 확인 필요', counts.attention, 'edit', '이해 확인 · 수정 요청 · 재요청'], ['검토 진행 중', counts.ongoing, 'clock', '검토 또는 최종 승인 대기'], ['승인 완료', counts.approved, 'shield', '승인된 버전의 증명서 확인']];
   const next = M.getWorks(getMyState(), '', 'attention')[0];
-  const strip = state.draft
+  // 버전이 아직 없는 작업(작업만 만들고 결과물을 올리지 못함)
+  const pending = state.pendingWorks.filter(w => w.ownerId === serverUser?.userId).map(w => `<div class="attention-strip"><div class="attention-copy">${showIcon('upload')}<div><b>등록을 마치지 않은 작업이 있어요 ${showBadge(M.STATUS.DRAFT.label)}</b><p>${escapeHtml(w.title)} · 결과물 파일을 아직 등록하지 않았어요.</p></div></div>${showLink(getRegisterRoute(w), '등록을 이어서 하기' + showIcon('arrow'), 'btn')}</div>`).join('');
+  const strip = pending + (state.draft && !state.draft.saved?.workId
     ? `<div class="attention-strip"><div class="attention-copy">${showIcon('file')}<div><b>작성 중인 작업이 있어요 ${showBadge(M.STATUS.DRAFT.label)}</b><p>${escapeHtml(state.draft.title || '제목 없는 작업')} · 임시 저장한 입력을 불러올 수 있어요.</p></div></div>${showLink('#new', '이어서 작성하기' + showIcon('arrow'), 'btn')}</div>`
-    : next ? `<div class="attention-strip"><div class="attention-copy">${showIcon('clock')}<div><b>지금 확인할 작업</b><p>${escapeHtml(next.title)} · ${escapeHtml(M.getStatus(M.getLatestVersion(next)).label)} · v${M.getLatestVersion(next).n}</p></div></div>${showLink(getNextRoute(next), getNextLabel(next) + showIcon('arrow'), 'btn')}</div>` : '';
+    : next ? `<div class="attention-strip"><div class="attention-copy">${showIcon('clock')}<div><b>지금 확인할 작업</b><p>${escapeHtml(next.title)} · ${escapeHtml(M.getStatus(M.getLatestVersion(next)).label)} · v${M.getLatestVersion(next).n}</p></div></div>${showLink(getNextRoute(next), getNextLabel(next) + showIcon('arrow'), 'btn')}</div>` : '');
   return showHeading(attentionOnly ? '내 확인이 필요한 작업' : '내 작업', 'AI와 만든 결과물, 사람의 검토와 승인까지 한곳에서 관리하세요.', showLink('#new', showIcon('plus') + '작업 등록', 'btn primary')) +
     `<div class="metrics">${metrics.map(([label, count, glyph, note]) => `<div class="metric"><div class="metric-label">${label}${showIcon(glyph)}</div><div class="metric-value">${count}<span>건</span></div><div class="metric-note">${note}</div></div>`).join('')}</div>` + strip +
     `<section aria-label="작업 목록"><div class="section-header"><h2>작업 목록 <span class="muted small">${counts.all}</span></h2><label class="sr-only" for="sort">정렬</label><select id="sort" aria-label="작업 정렬" style="width:auto;min-height:44px;font-size:12px;background:transparent;border:0"><option value="newest" ${sort === 'newest' ? 'selected' : ''}>최근 변경순</option><option value="title" ${sort === 'title' ? 'selected' : ''}>작업명순</option></select></div>
@@ -35,17 +52,17 @@ function showWorkRows() {
 
 function getNextRoute(work) {
   const v = M.getLatestVersion(work);
-  return { CHALLENGE_PENDING: getWorkRoute(work, 'challenge'), REVISION_REQUIRED: getWorkRoute(work, 'revise'), SUBMITTED: getWorkRoute(work, 'request') }[v.status] || getWorkRoute(work);
+  return { CHALLENGE_PENDING: getWorkRoute(work, 'challenge'), REVISION_REQUIRED: getWorkRoute(work, 'revise'), SUBMITTED: isRegistrationOpen(work) ? getRegisterRoute(work) : getWorkRoute(work, 'request') }[v.status] || getWorkRoute(work);
 }
 
 function getNextLabel(work) {
-  return { CHALLENGE_PENDING: '이해 확인하기', REVISION_REQUIRED: '수정본 재제출', SUBMITTED: '검토 다시 요청' }[M.getLatestVersion(work).status] || '상세 보기';
+  return { CHALLENGE_PENDING: '이해 확인하기', REVISION_REQUIRED: '수정본 재제출', SUBMITTED: isRegistrationOpen(work) ? '등록을 이어서 하기' : '검토 다시 요청' }[M.getLatestVersion(work).status] || '상세 보기';
 }
 
 function showContext(work) {
   const v = M.getLatestVersion(work), req = v.request;
   const next = {
-    SUBMITTED: '작성자 · 검토 요청이 취소됐어요. 위험 분석과 검토 요청을 다시 해 주세요.',
+    SUBMITTED: isRegistrationOpen(work) ? '작성자 · 아직 검토를 요청하지 않았어요. 등록을 이어서 해 주세요.' : '작성자 · 검토 요청이 취소됐어요. 위험 분석과 검토 요청을 다시 해 주세요.',
     CHALLENGE_PENDING: `작성자 · 이해 확인 ${req?.challenges.length || 0}문항에 답해 주세요.`,
     REVIEW_PENDING: `검토자 ${req?.reviewer} · 검토를 시작할 차례예요.`,
     IN_REVIEW: `검토자 ${req?.reviewer} · 검토 중이에요.`,
@@ -64,14 +81,14 @@ function showDetailTabs(work, tab) {
 }
 
 function showJourney(v) {
-  const s = v.status;
+  const s = v.status, isCanceled = !!v.canceledRequests.length;
   const order = ['SUBMITTED', 'CHALLENGE_PENDING', 'REVIEW_PENDING', 'IN_REVIEW', 'APPROVAL_PENDING', 'APPROVED'];
   const at = order.indexOf(s);
   const byReviewer = s === 'REVISION_REQUIRED' && v.revisionRound?.source === 'REVIEW';
   const byApprover = s === 'REVISION_REQUIRED' && v.revisionRound?.source === 'REJECTION';
   const steps = [
     ['작업 등록', '완료', 'done'],
-    ['이해 확인', s === 'CHALLENGE_PENDING' ? '답변 작성' : s === 'SUBMITTED' ? '요청 취소됨' : '답변 제출', s === 'CHALLENGE_PENDING' || s === 'SUBMITTED' ? 'current' : 'done'],
+    ['이해 확인', s === 'CHALLENGE_PENDING' ? '답변 작성' : s === 'SUBMITTED' ? (isCanceled ? '요청 취소됨' : '검토 요청 전') : '답변 제출', s === 'CHALLENGE_PENDING' || s === 'SUBMITTED' ? 'current' : 'done'],
     ['사람의 검토', byReviewer ? '수정 요청' : s === 'IN_REVIEW' ? '검토 중' : at >= 4 || byApprover ? '통과' : '대기', byReviewer ? 'revision' : at >= 4 || byApprover ? 'done' : ['REVIEW_PENDING', 'IN_REVIEW'].includes(s) ? 'current' : ''],
     ['최종 승인', byApprover ? '반려' : s === 'APPROVED' ? '승인 완료' : '대기', byApprover ? 'revision' : s === 'APPROVED' ? 'done' : s === 'APPROVAL_PENDING' ? 'current' : ''],
     ['증명서', v.certificate ? M.SIGNING[v.certificate.signingState].label : '미발급', v.certificate?.signingState === 'READY' ? 'done' : v.certificate ? (v.certificate.signingState === 'FAILED' ? 'revision' : 'current') : '']
@@ -94,7 +111,7 @@ function showOverview(work) {
   const v = M.getLatestVersion(work), level = M.getVersionLevel(v), rule = level && M.getGateRule(level);
   const items = M.getRevisionItems(v);
   const info = ({
-    SUBMITTED: () => ['검토 요청이 취소됐어요', `취소 사유: ${escapeHtml(v.canceledRequests.at(-1)?.cancelReason || '')}`, 'warning'],
+    SUBMITTED: () => isRegistrationOpen(work) ? ['아직 검토를 요청하지 않았어요', '결과물은 등록됐어요. 기여 기록 · 위험 분석 · 검토 요청을 이어서 해 주세요.', 'warning'] : ['검토 요청이 취소됐어요', `취소 사유: ${escapeHtml(v.canceledRequests.at(-1)?.cancelReason || '')}`, 'warning'],
     CHALLENGE_PENDING: () => ['이해 확인을 작성해 주세요', `위험 ${M.LEVEL[level]} · 과제 ${rule.kinds.length}개 · 통과 기준 ${rule.minScore}/${rule.maxScore}점. 답변은 이 PDF 버전에 연결돼요.`],
     REVIEW_PENDING: () => ['답변을 제출했어요', `검토자 ${escapeHtml(v.request.reviewer)}가 검토를 시작하기 전까지는 요청을 취소할 수 있어요.`],
     IN_REVIEW: () => ['검토 중이에요', '검토자가 파일 해시를 확인하고 버전을 잠갔어요. 이 버전은 더 바꿀 수 없어요.'],
@@ -104,7 +121,7 @@ function showOverview(work) {
   })[v.status]?.();
   const canCancel = ['CHALLENGE_PENDING', 'REVIEW_PENDING'].includes(v.status) && v.request?.state === 'REQUESTED';
   const actions = {
-    SUBMITTED: showLink(getWorkRoute(work, 'request'), '검토 다시 요청' + showIcon('arrow'), 'btn primary'),
+    SUBMITTED: showLink(getNextRoute(work), getNextLabel(work) + showIcon('arrow'), 'btn primary'),
     CHALLENGE_PENDING: showLink(getWorkRoute(work, 'challenge'), '이해 확인하기' + showIcon('arrow'), 'btn primary'),
     REVISION_REQUIRED: showLink(getWorkRoute(work, 'revise'), '수정본 재제출' + showIcon('arrow'), 'btn primary'),
     APPROVED: v.certificate?.signingState === 'READY' ? showLink(getWorkRoute(work, 'certificate') + '/' + v.n, '증명서 보기' + showIcon('arrow'), 'btn primary') : ''
@@ -120,7 +137,7 @@ function showOverview(work) {
     </div></section>
     ${showRecentActivity(work)}
   </div><aside class="stack" style="align-content:start">
-    <section class="panel"><div class="panel-head"><h2>등록 파일</h2>${showIcon('file')}</div><div class="panel-body">${showFileInfo(v)}${v.status === 'APPROVED' && v.certificate?.signingState !== 'PENDING' ? '<button class="btn full space-top" data-action="new-version">새 버전 등록</button>' : ''}</div></section>
+    <section class="panel"><div class="panel-head"><h2>등록 파일</h2>${showIcon('file')}</div><div class="panel-body">${showFileInfo(v)}${isNewVersionOpen(work) ? '<button class="btn full space-top" data-action="new-version">새 버전 등록</button>' : ''}</div></section>
   </aside></div>`;
 }
 
@@ -128,12 +145,12 @@ function showOverview(work) {
 addAction('clear-filter', async (button, work, action) => { query = ''; filter = 'all'; render(); $('#search')?.focus(); });
 addAction('new-version', async (button, work, action) => {
   if (state.draft && !(await confirmDialog('임시 저장한 작업이 있어요', '새 버전을 작성해도 임시 저장한 작업은 그대로 남아요.', '새 버전 작성'))) return;
-  await go('#new'); editor = REG.getEmptyForm(work); editorStep = 0; render(true);
+  await go(getRegisterRoute(work));
 });
 addAction(['view-file', 'download-file', 'copy-hash'], async (button, work, action) => {
   const v = M.getVersion(work, button.dataset.version) || M.getLatestVersion(work);
-  if (action === 'view-file') openPdf(v);
-  if (action === 'download-file') download(core.getBytes(v.file.data), v.file.name);
+  if (action === 'view-file') await openPdf(v);
+  if (action === 'download-file') { const { blob, fileName } = await HaveWorkApi.getVersionFile(v.versionId); download(blob, fileName || v.file.name); }
   if (action === 'copy-hash') await copy(v.file.hash);
 });
 addHandler('click', event => !!event.target.closest('[data-filter]'), event => { const filterButton = event.target.closest('[data-filter]'); filter = filterButton.dataset.filter; render(); $(`#filter-${filter}`)?.focus(); return; });

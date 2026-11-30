@@ -11,32 +11,71 @@
   const getInvalidAttr = (id, e) => e[id] ? `aria-invalid="true" aria-describedby="${id}-error"` : '';
   const showOptions = (entries, selected) => entries.map(([v, t]) => `<option value="${escapeHtml(v)}" ${String(selected ?? '') === String(v) ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('');
 
+  const getBlankContribution = () => ({ stage: 'DRAFT', actorType: 'HUMAN', note: '' });
+  const getDisclosureForm = d => ({ aiUsed: d ? d.aiUsed : true, tool: d?.tool || '', useTypes: [...(d?.useTypes || [])], scope: d?.scope || '' });
+  const getContributionForm = c => ({ stage: c.stage, actorType: c.actorType, note: c.note });
+  const getEvidenceForm = e => ({ type: e.type, title: e.title, uri: e.uri || '', fileName: '', fileHash: e.fileHash || '' });
+
+  /** 빈 양식. work를 주면 그 작업의 새 버전 양식이다(직전 버전의 신고 · 기여 · 근거를 채움). 파일 근거는 서버에서 되받지 않으므로 다시 고른다 */
   function getEmptyForm(work = null) {
     const last = work ? M.getLatestVersion(work) : null;
     return {
-      isVersion: !!work, workId: work?.id || null, title: work?.title || '', file: null, changeReason: '',
-      aiUsed: last ? last.disclosure.aiUsed : true, tool: last?.disclosure.tool || '', useTypes: [...(last?.disclosure.useTypes || [])], scope: last?.disclosure.scope || '',
-      contributions: last ? last.contributions.map(c => ({ stage: c.stage, actorType: c.actorType, note: c.note })) : [{ stage: 'DRAFT', actorType: 'HUMAN', note: '' }],
-      evidence: last ? last.evidence.map(e => ({ ...e })) : [], riskScores: [null, null, null, null], rationale: '',
-      reviewer: last?.request?.reviewer || '', approver: last?.request?.approver || '', message: '', dueDate: core.getDateAfter(3)
+      isVersion: !!work, title: work?.title || '', file: null, changeReason: '', baseHash: last?.file.hash || '',
+      ...getDisclosureForm(last?.disclosure),
+      contributions: last?.contributions.length ? last.contributions.map(getContributionForm) : [getBlankContribution()],
+      evidence: last ? last.evidence.map(e => e.type === 'SUPPORT_FILE' ? { ...getEvidenceForm(e), fileHash: '' } : getEvidenceForm(e)) : [], riskScores: [null, null, null, null], rationale: '',
+      reviewerId: work?.reviewerId ?? null, approverId: work?.approverId ?? null, fixedMembers: last && work.reviewerId ? getFixedMembers(work) : null,
+      message: '', dueDate: core.getDateAfter(3),
+      saved: work ? { workId: work.workId, versionId: null, baseVersionNo: last.n, riskKey: '', requested: false } : null
     };
+  }
+
+  /** v2부터 바꿀 수 없는 검토자 · 최종 승인자 (docs/api.md 5.2) */
+  const getFixedMembers = work => ({ reviewer: { userId: work.reviewerId, name: work.reviewer }, approver: { userId: work.approverId, name: work.approver } });
+
+  /** 등록을 이어서 하는 양식. 서버에 저장된 것(작업 · 버전 · 기여 · 근거)은 그대로 보여 주고, 나머지는 임시 저장한 입력(draft)이 있으면 채운다 */
+  function getResumeForm(work, draft = null) {
+    const version = work.versions.length ? M.getLatestVersion(work) : null;
+    const form = {
+      ...getEmptyForm(), ...(draft ? structuredClone(draft) : {}), title: work.title, isNew: false, isVersion: !!version && version.n > 1,
+      saved: { workId: work.workId, versionId: version?.versionId ?? null, baseVersionNo: version ? version.n - 1 : 0, riskKey: '', requested: false }
+    };
+    if (!version) {
+      if (!draft && work.aiDisclosureDraft) Object.assign(form, getDisclosureForm(root.HaveWorkApi.getDisclosureView(work.aiDisclosureDraft)));
+      return form;
+    }
+    Object.assign(form, getDisclosureForm(version.disclosure), { file: { ...version.file }, changeReason: version.changeReason });
+    if (version.n > 1 && work.reviewerId) Object.assign(form, { reviewerId: work.reviewerId, approverId: work.approverId, fixedMembers: getFixedMembers(work) });
+    if (!draft) form.contributions = [];
+    const rest = root.HaveRegisterFlow.setSavedRows(form, version);
+    form.contributions.unshift(...rest.contributions.map(c => ({ ...getContributionForm(c), recordId: c.recordId })));
+    form.evidence.unshift(...rest.evidence.map(e => ({ ...getEvidenceForm(e), evidenceId: e.evidenceId })));
+    if (!form.contributions.length) form.contributions.push(getBlankContribution());
+    return form;
   }
 
   function showFileStep(form, e, ctx) {
     const { showIcon, getSizeText, showField } = ctx;
-    return showField('title', '작업명', form.title, { readonly: form.isVersion, placeholder: '예: HAVE 서비스 요구사항 정의서', errors: e }) +
-      `<div class="field"><label for="pdf">검토할 파일 <small class="required">필수</small></label>
+    return showField('title', '작업명', form.title, { readonly: form.isVersion || !!form.saved?.workId, placeholder: '예: HAVE 서비스 요구사항 정의서', errors: e }) +
+      (form.saved?.versionId ? showSavedFile(form, ctx) : `<div class="field"><label for="pdf">검토할 파일 <small class="required">필수</small></label>
       <label for="pdf" class="upload-drop" style="display:block;border:1px dashed var(--color-muted);border-radius:8px;padding:28px 20px;text-align:center;cursor:pointer">
         <span style="color:var(--color-primary)">${showIcon('upload')}</span><b style="display:block;font-size:14px;margin:8px 0">PDF를 끌어 놓거나 파일을 선택하세요</b><small class="muted">PDF · 최대 20 MB · SHA-256으로 버전을 식별해요</small>
         <input id="pdf" type="file" accept=".pdf,application/pdf" style="display:block;margin:16px auto 0;max-width:100%;font-size:12px" ${getInvalidAttr('file', e)}></label>
       ${form.file ? `<div class="selected-file">${showIcon('check')}<div class="grow"><b>${escapeHtml(form.file.name)}</b>${getSizeText(form.file.size)} · SHA-256 ${escapeHtml(form.file.hash.slice(0, 16))}…</div></div>` : ''}
       <div id="file-status" class="upload-feedback" role="status" aria-live="polite">${ctx.fileChecking ? '파일을 확인하는 중…' : ''}</div>${showFieldError('file', e)}
-      <button type="button" class="btn text" data-action="sample-pdf">시연용 PDF 사용</button></div>` +
-      (form.isVersion ? showField('changeReason', '변경 사유', form.changeReason, { multiline: true, placeholder: '이전 승인 버전에서 무엇을 바꿨는지 적어 주세요.', errors: e }) : '');
+      <button type="button" class="btn text" data-action="sample-pdf">시연용 PDF 사용</button></div>`) +
+      (form.isVersion ? showField('changeReason', '변경 사유', form.changeReason, { multiline: true, readonly: !!form.saved?.versionId, placeholder: '이전 승인 버전에서 무엇을 바꿨는지 적어 주세요.', errors: e }) : '');
+  }
+
+  /** 이미 서버에 등록한 파일 (등록 이어서 하기) */
+  function showSavedFile(form, { showIcon }) {
+    return `<div class="field"><span>검토할 파일</span><div class="selected-file">${showIcon('check')}<div class="grow"><b>${escapeHtml(form.file.name)}</b>서버에 등록됨 · SHA-256 ${escapeHtml(form.file.hash.slice(0, 16))}…</div></div></div>`;
   }
 
   function showAiStep(form, e, ctx) {
     const { showField } = ctx;
+    if (form.saved?.versionId) return `<section class="reg-ai" aria-label="AI 사용 여부"><p class="reg-hint">결과물을 등록할 때 AI 사용 신고가 고정됐어요.</p>
+      <dl class="definition"><dt>AI 도구 · 모델</dt><dd>${form.aiUsed === false ? 'AI 사용 안 함' : escapeHtml(form.tool)}</dd>${form.aiUsed === false ? '' : `<dt>사용 방식</dt><dd>${escapeHtml(form.useTypes.join(' · ')) || '—'}</dd><dt>AI 사용 범위</dt><dd>${escapeHtml(form.scope)}</dd>`}</dl></section>`;
     return `<section class="reg-ai" aria-label="AI 사용 여부">
       <fieldset class="reg-fieldset"><legend>AI를 사용했나요?</legend><div class="reg-choices">
         <label><input type="radio" name="reg-ai-used" value="yes" ${form.aiUsed !== false ? 'checked' : ''}><span>사용했어요</span></label>
@@ -55,7 +94,7 @@
     return `<section class="reg-extra" aria-label="기여 기록"><h3>기여 기록 <small class="required">한 건 이상</small></h3>
       <p class="reg-hint">단계마다 누가 무엇을 했는지 남겨요. AI가 한 일과 사람이 한 일을 나눠 적으면 검토자가 확인할 부분을 쉽게 찾아요.</p>
       ${showFieldError('contributions', e)}
-      <div class="list-editor">${form.contributions.map((row, i) => `<div class="list-row" data-contribution-row="${i}">
+      <div class="list-editor">${form.contributions.map((row, i) => row.recordId ? showSavedRow(`${M.STAGES[row.stage]} · ${M.ACTOR_TYPES[row.actorType]}`, row.note, ctx) : `<div class="list-row" data-contribution-row="${i}">
         <label class="reg-control"><span>단계</span><select data-field="stage">${showOptions(Object.entries(M.STAGES), row.stage)}</select></label>
         <label class="reg-control"><span>수행 주체</span><select data-field="actorType">${showOptions(actorChoices, row.actorType)}</select></label>
         <label class="reg-control grow"><span>한 일</span><textarea data-field="note" rows="2" maxlength="2000" placeholder="예: 출처 세 곳을 확인하고 표 2의 수치를 고쳤어요." ${getInvalidAttr('contribution-' + i, e)}>${escapeHtml(row.note)}</textarea></label>
@@ -65,12 +104,17 @@
       ${showEvidenceEditor(form, e, ctx)}`;
   }
 
+  /** 이미 서버에 저장한 기여 기록 · 근거자료 한 줄 */
+  function showSavedRow(label, text, { showIcon }) {
+    return `<div class="list-row reg-saved-row">${showIcon('check')}<div class="grow"><b>${escapeHtml(label)}</b> ${escapeHtml(text)}</div><small class="muted">저장됨</small></div>`;
+  }
+
   /** 근거자료 목록 편집기 — 등록 마법사 3단계와 수정본 재제출 화면(11-23)이 함께 쓴다. */
   function showEvidenceEditor(form, e, ctx) {
     const { showIcon } = ctx;
     return `<section class="reg-extra" aria-label="근거자료"><h3>근거자료 <small class="reg-optional">선택</small></h3>
-      <p class="reg-hint">검토자가 확인할 수 있는 출처·기록을 붙여요. 파일은 이 브라우저에 해시만 저장해요.</p>
-      <div class="list-editor">${form.evidence.map((row, i) => `<div class="list-row" data-evidence-row="${i}">
+      <p class="reg-hint">검토자가 확인할 수 있는 출처·기록을 붙여요. 파일은 서버에 저장하고 SHA-256으로 식별해요.</p>
+      <div class="list-editor">${form.evidence.map((row, i) => row.evidenceId ? showSavedRow(M.EVIDENCE_TYPES[row.type], row.title, ctx) : `<div class="list-row" data-evidence-row="${i}">
         <label class="reg-control"><span>유형</span><select data-field="type">${showOptions(Object.entries(M.EVIDENCE_TYPES), row.type)}</select></label>
         <label class="reg-control grow"><span>제목</span><input type="text" data-field="title" maxlength="200" value="${escapeHtml(row.title)}" ${getInvalidAttr('evidence-' + i, e)}></label>
         ${row.type === 'SUPPORT_FILE'
@@ -102,9 +146,11 @@
   }
 
   function showRequestStep(form, e, ctx) {
-    const person = (name, role, list, key) => list.map((n, i) => `<label class="reviewer-choice"><input type="radio" name="${key}" value="${n}" ${form[key] === n ? 'checked' : ''} ${i === 0 ? `id="${key}"` : ''} ${getInvalidAttr(key, e)}><span class="avatar">${n[0]}</span><span><b>${n}</b><small>${role}</small></span></label>`).join('');
-    return `<fieldset style="border:0;margin:0;padding:0"><legend style="font-size:14px;font-weight:550;margin-bottom:12px">검토자 <small class="required">필수</small></legend>${person('', '프로젝트 팀원 · 시연 검토자', M.USERS.reviewers, 'reviewer')}${showFieldError('reviewer', e)}</fieldset>
-      <fieldset style="border:0;margin:16px 0 0;padding:0"><legend style="font-size:14px;font-weight:550;margin-bottom:12px">최종 승인자 <small class="required">필수</small></legend>${person('', '시연 최종 승인자', M.USERS.approvers, 'approver')}${showFieldError('approver', e)}</fieldset>
+    const fixed = form.fixedMembers;
+    const person = key => (fixed ? [fixed[key]] : ctx.users).map((u, i) => `<label class="reviewer-choice"><input type="radio" name="${key}" value="${u.userId}" ${form[key + 'Id'] === u.userId ? 'checked' : ''} ${i === 0 ? `id="${key}"` : ''} ${fixed ? 'disabled' : ''} ${getInvalidAttr(key, e)}><span class="avatar">${escapeHtml(u.name?.[0] || '?')}</span><span><b>${escapeHtml(u.name)}</b><small>${escapeHtml(fixed ? '처음 지정한 사람 · 바꿀 수 없어요' : u.email)}</small></span></label>`).join('')
+      || '<p class="reg-hint">고를 수 있는 사용자를 불러오지 못했어요. 오른쪽 위의 새로 고침을 눌러 주세요.</p>';
+    return `<fieldset style="border:0;margin:0;padding:0"><legend style="font-size:14px;font-weight:550;margin-bottom:12px">검토자 <small class="required">필수</small></legend>${person('reviewer')}${showFieldError('reviewer', e)}</fieldset>
+      <fieldset style="border:0;margin:16px 0 0;padding:0"><legend style="font-size:14px;font-weight:550;margin-bottom:12px">최종 승인자 <small class="required">필수</small></legend>${person('approver')}${showFieldError('approver', e)}</fieldset>
       ${ctx.showField('message', '검토자에게 보낼 메시지', form.message, { multiline: true, max: 1000, required: false, placeholder: '먼저 봐 줬으면 하는 부분을 적어 주세요.', errors: e })}
       <label class="field" for="dueDate"><span>검토 기한 <small class="required">필수</small></span><input id="dueDate" type="date" value="${escapeHtml(form.dueDate)}" ${getInvalidAttr('dueDate', e)}>${showFieldError('dueDate', e)}</label>`;
   }
@@ -146,9 +192,9 @@
       for (const f of ['type', 'title', 'uri']) { const n = row.querySelector(`[data-field="${f}"]`); if (n) form.evidence[i][f] = n.value; }
     });
     page.querySelectorAll('[data-risk]').forEach(select => { form.riskScores[Number(select.dataset.risk)] = select.value === '' ? null : Number(select.value); });
-    for (const key of ['reviewer', 'approver']) { const n = page.querySelector(`[name="${key}"]:checked`); if (n) form[key] = n.value; }
+    for (const key of ['reviewer', 'approver']) { const n = page.querySelector(`[name="${key}"]:checked`); if (n) form[key + 'Id'] = Number(n.value); }
     if (form.aiUsed === false) form.contributions.forEach(c => { c.actorType = 'HUMAN'; });
   }
 
-  root.HaveRegistration = { STEPS, getEmptyForm, showStep, showAiStep, showEvidenceEditor, showRiskStep, showRequestStep, showRiskResult, setFormFromPage };
+  root.HaveRegistration = { STEPS, getEmptyForm, getResumeForm, showStep, showAiStep, showEvidenceEditor, showRiskStep, showRequestStep, showRiskResult, setFormFromPage };
 })(globalThis);

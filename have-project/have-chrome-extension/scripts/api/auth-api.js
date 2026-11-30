@@ -3,9 +3,9 @@
   if (typeof module === 'object' && module.exports) {
     module.exports = createAuthApi;
   } else {
-    root.HaveAuthApi = createAuthApi(root.HaveApi, root.HaveApiError);
+    root.HaveAuthApi = createAuthApi(root.HaveApi, root.HaveApiError, root.HaveServerState);
   }
-})(globalThis, function createAuthApi(api, ApiError) {
+})(globalThis, function createAuthApi(api, ApiError, serverState) {
   'use strict';
 
   function invalidResponse() {
@@ -62,6 +62,9 @@
   function getUsers(keyword = '') {
     return api.request('GET', '/api/users' + api.getQuery({ keyword }));
   }
+
+  // 서버 상태: 검토자 · 최종 승인자를 고를 사람들 (state.users, 묶음 1)
+  serverState?.addLoader('users', 8, async state => { state.users = await getUsers(); });
 
   return { login, getCurrentUser, logout, getUsers };
 });

@@ -17,7 +17,7 @@
 
   /** 서버에서 아무것도 불러오지 않은 상태. 로그인 화면과 첫 그리기에 쓴다 */
   function createEmptyState() {
-    return { schema: 2, server: true, works: [], pendingWorks: [], draft: null, notifications: [], demo: {}, loadErrors: [] };
+    return { schema: 2, server: true, works: [], pendingWorks: [], draft: null, users: [], notifications: [], demo: {}, loadErrors: [] };
   }
 
   /**

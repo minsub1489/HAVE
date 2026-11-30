@@ -52,6 +52,8 @@ const showLogo = className => `<img class="${className}" src="icons/icon-128.png
 const showBrand = () => `<a class="brand" href="#works" data-route="#works" aria-label="HAVE 내 작업">${showLogo('brand-mark')}<span class="brand-name">HAVE</span></a>`;
 const isRoleRoute = hash => /(?:^#(?:review-queue|approval-queue)$|\/(?:review|approval)(?:\/\d+)?$)/.test(hash);
 const isAuthorWork = hash => hash.startsWith('#work/') && !isRoleRoute(hash);
+/** 등록 마법사의 주소. '#new'는 새 작업, '#new/<작업 ID>'는 등록 이어서 하기 · 새 버전 등록 (묶음 1) */
+const isEditorRoute = hash => hash === '#new' || hash.startsWith('#new/');
 const getCurrentWork = () => M.getWork(state, route.split('/')[1]);
 const getRoleActor = () => route.includes('approval') ? approverActor : reviewerActor;
 const getCurrentUser = () => serverUser?.name || '';
@@ -141,7 +143,7 @@ function showRoute(focus) {
     $('#app').innerHTML = showLogin();
   } else if (route.startsWith('#verify/')) $('#app').innerHTML = showVerify(parts[1]);
   else if (isCServerRoute(route)) $('#app').innerHTML = showCServerRoute(route, focus);
-  else if (route === '#new') $('#app').innerHTML = showShell(showEditor(), '작업 등록');
+  else if (isEditorRoute(route)) $('#app').innerHTML = showShell(showEditor(), '작업 등록');
   else if (route === '#certificates') $('#app').innerHTML = showShell(showCertificates(), '승인 증명서');
   else if (route === '#notifications') $('#app').innerHTML = showShell(showNotifications(), '알림');
   else if (route === '#review-queue' || route === '#approval-queue') $('#app').innerHTML = showRoleScreen(route === '#review-queue' ? 'review' : 'approval');
@@ -178,7 +180,7 @@ async function go(hash, skipGuard = false) {
   if (saving || fileChecking || roleSubmitting) { showToast('처리가 끝난 뒤 이동해 주세요.'); return; }
   if (dirty && !skipGuard && !(await confirmDialog('저장하지 않은 내용이 있어요', '이동하면 마지막 저장 이후의 입력은 사라져요. 계속 이동할까요?'))) return;
   dirty = false; storageError = ''; savedAt = ''; compareRequest++; comparison = null; conflictSnapshot = null; editorErrors = {};
-  if (hash !== '#new') { editor = null; editorStep = 0; }
+  if (hash !== route || !isEditorRoute(hash)) { editor = null; editorStep = 0; }
   answerDraft = null; questionIndex = 0; reviewDraft = null; revisionDraft = null; requestDraft = null; verifyView = null;
   route = hash;
   if (hash === '#attention') filter = 'attention'; else if (hash === '#works') filter = 'all';
@@ -260,8 +262,11 @@ function download(data, name, type = 'application/pdf') {
   const url = URL.createObjectURL(new Blob([data], { type })), a = document.createElement('a');
   a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
-function openPdf(version) {
-  const url = URL.createObjectURL(new Blob([core.getBytes(version.file.data)], { type: 'application/pdf' }));
+/** 결과물 PDF를 서버에서 받아 새 탭에 연다 (docs/api.md 4.8, 묶음 1) */
+async function openPdf(version) {
+  announce('파일을 불러오는 중');
+  const { blob } = await HaveWorkApi.getVersionFile(version.versionId);
+  const url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
   const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }

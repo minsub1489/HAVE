@@ -222,6 +222,7 @@
     if (at(0)) {
       if (!form.isVersion && !core.isText(form.title?.trim() || '', 100)) e.title = '작업명을 1~100자로 입력해 주세요.';
       if (!form.file) e.file = '검토할 PDF 파일을 선택해 주세요.';
+      else if (form.baseHash && form.file.hash === form.baseHash) e.file = '직전 버전과 같은 파일이에요. 수정한 파일을 선택해 주세요.';
       if (form.isVersion && !core.isText(form.changeReason || '', 2000)) e.changeReason = '변경 사유를 2,000자 이내로 입력해 주세요.';
     }
     if (at(1) && form.aiUsed !== false) {
@@ -247,8 +248,11 @@
       if (!core.isText(form.rationale || '', 2000)) e.rationale = '점수를 매긴 근거를 2,000자 이내로 적어 주세요.';
     }
     if (at(4)) {
-      if (!USERS.reviewers.includes(form.reviewer)) e.reviewer = '검토자 한 명을 선택해 주세요.';
-      if (!USERS.approvers.includes(form.approver)) e.approver = '최종 승인자 한 명을 선택해 주세요.';
+      // 서버 방식(묶음 1)은 사용자 ID로 고른다. 이름만 있는 양식은 1.1.0의 시연 데이터와 테스트다
+      const byId = 'reviewerId' in form;
+      if (byId ? !Number.isInteger(form.reviewerId) : !USERS.reviewers.includes(form.reviewer)) e.reviewer = '검토자 한 명을 선택해 주세요.';
+      if (byId ? !Number.isInteger(form.approverId) : !USERS.approvers.includes(form.approver)) e.approver = '최종 승인자 한 명을 선택해 주세요.';
+      else if (byId && form.approverId === form.reviewerId) e.approver = '최종 승인자는 작성자 · 검토자와 다른 사람이어야 해요.';
       if ((form.message || '').length > 1000) e.message = '메시지는 1,000자 이내로 입력해 주세요.';
       if (!/^\d{4}-\d{2}-\d{2}$/.test(form.dueDate || '') || form.dueDate < now().slice(0, 10)) e.dueDate = '검토 기한은 오늘 이후 날짜로 선택해 주세요.';
     }
