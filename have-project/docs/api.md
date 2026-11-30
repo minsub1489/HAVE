@@ -626,7 +626,8 @@
 200 — ReviewRequest(`state`는 `CANCELED`). 버전은 `SUBMITTED`로 돌아갑니다.
 
 - `reason` 1~500자 → 아니면 400 "취소 사유를 500자 이내로 입력해 주세요."
-- 검토가 시작된 뒤(`IN_REVIEW`)면 409.
+- 검토가 시작된 뒤(`IN_REVIEW`)면 409 "검토가 시작되기 전에만 요청을 취소할 수 있어요."
+- 취소 사유는 `REVIEW_REQUEST`에 열이 없어 `CANCEL_REQUEST` 이력의 사유로만 남습니다. 화면은 이력 조회(9.1)에서 읽습니다.
 
 ### 5.5 이해 확인 과제 조회 — `GET /api/review-requests/{requestId}/challenges` · IReviewAPI.getChallenges · UC03
 
@@ -663,7 +664,7 @@
 }
 ```
 
-200 — 5.5와 같은 목록. 길이 하한은 검사하지 않고 상한(10,000자)만 봅니다. 이미 제출했으면 409.
+200 — 5.5와 같은 목록. 길이 하한은 검사하지 않고 상한(10,000자)만 봅니다(넘으면 400 "1번 답변을 10,000자 이내로 입력해 주세요.", `fields` 키는 5.7과 같음). 본문에 없는 과제의 답변은 그대로 둡니다. 이미 제출했으면 409.
 
 ### 5.7 답변 제출 — `POST /api/review-requests/{requestId}/answers/submit` · IReviewAPI.submitAnswers · UC03
 

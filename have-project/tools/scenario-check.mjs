@@ -84,10 +84,14 @@ async function createRequest(title) {
   const request = await call('author', 'POST', `/api/versions/${work.versionId}/review-requests`, { body: REQUEST });
   return { ...work, requestId: request.requestId };
 }
-async function createApproved(title) {
+async function createAnswered(title) {
   const work = await createRequest(title);
   const challenges = await call('author', 'GET', `/api/review-requests/${work.requestId}/challenges`);
   await call('author', 'POST', `/api/review-requests/${work.requestId}/answers/submit`, { body: { answers: challenges.map(c => ({ challengeId: c.challengeId, answer: ANSWER, confidence: 'HIGH' })) } });
+  return { ...work, challenges };
+}
+async function createApproved(title) {
+  const work = await createAnswered(title), { challenges } = work;
   const started = await call('reviewer', 'POST', `/api/review-requests/${work.requestId}/review/start`);
   await call('reviewer', 'POST', `/api/review-requests/${work.requestId}/review/submit`, { body: {
     evaluations: challenges.map(c => ({ challengeId: c.challengeId, score: 2, reason: '정확히 설명했어요.', critical: false })),
@@ -143,6 +147,34 @@ const SCENARIOS = {
     checkRejected('구성원이 아니면 파일을 열 수 없다(403)', await send('outsider', 'GET', `/api/versions/${versionId}/file`), 403, '이 작업의 구성원만 파일을 열 수 있어요.');
   }],
 
+  // S5 요청 취소 (묶음 2)
+  S5: ['검토 요청 취소 → 다시 요청', async () => {
+    const work = await createRequest('점검 S5');
+    const path = `/api/review-requests/${work.requestId}`;
+    const challenges = await call('author', 'GET', `${path}/challenges`);
+    const saved = await send('author', 'PUT', `${path}/answers`, { body: { answers: [{ challengeId: challenges[0].challengeId, answer: '쓰는 중', confidence: null }] } });
+    checkEqual('답변 임시 저장 200, 제출 시각은 없다', [saved.status, saved.body[0].response.answer, saved.body[0].response.submittedAt, saved.body[1].response], [200, '쓰는 중', null, null]);
+    checkRejected('취소 사유가 비면 400', await send('author', 'POST', `${path}/cancel`, { body: { reason: ' ' } }), 400, '취소 사유를 500자 이내로 입력해 주세요.');
+    checkRejected('작성자가 아니면 취소할 수 없다(403)', await send('reviewer', 'POST', `${path}/cancel`, { body: { reason: '사유' } }), 403, '이 작업에 대한 권한이 없어요.');
+    const canceled = await send('author', 'POST', `${path}/cancel`, { body: { reason: '파일을 잘못 올렸어요.' } });
+    const getStatus = async () => (await call('author', 'GET', `/api/works/${work.workId}`)).versions[0].status;
+    checkEqual('취소 200, 요청은 CANCELED, 버전은 제출 완료', [canceled.status, canceled.body.state, await getStatus()], [200, 'CANCELED', 'SUBMITTED']);
+    check('검토자에게 취소 알림', (await call('reviewer', 'GET', '/api/notifications')).some(n => n.type === 'REQUEST_CANCELED' && n.versionId === work.versionId));
+    const history = await call('author', 'GET', `/api/works/${work.workId}/history`);
+    checkEqual('이력에 취소와 사유가 남는다', [history[0].action, history[0].reason], ['CANCEL_REQUEST', '파일을 잘못 올렸어요.']);
+    checkRejected('취소한 요청은 다시 취소할 수 없다(409)', await send('author', 'POST', `${path}/cancel`, { body: { reason: '사유' } }), 409, '검토가 시작되기 전에만 요청을 취소할 수 있어요.');
+
+    await call('author', 'POST', `/api/versions/${work.versionId}/risk-assessments`, { body: RISK });
+    await call('author', 'POST', `/api/versions/${work.versionId}/review-requests`, { body: { ...REQUEST, reviewerId: 3, approverId: 5 } });
+    const detail = await call('author', 'GET', `/api/works/${work.workId}`);
+    checkEqual('v1은 다시 요청하며 검토자 · 최종 승인자를 바꿀 수 있다', [detail.versions[0].status, detail.reviewer.userId, detail.approver.userId], ['CHALLENGE_PENDING', 3, 5]);
+    checkRejected('이전 검토자는 구성원에서 빠진다(403)', await send('reviewer', 'GET', `/api/works/${work.workId}`), 403, '이 작업의 구성원만 볼 수 있어요.');
+
+    const started = await createAnswered('점검 S5 시작됨');
+    await call('reviewer', 'POST', `/api/review-requests/${started.requestId}/review/start`);
+    checkRejected('검토가 시작되면 취소할 수 없다(409)', await send('author', 'POST', `/api/review-requests/${started.requestId}/cancel`, { body: { reason: '사유' } }), 409, '검토가 시작되기 전에만 요청을 취소할 수 있어요.');
+  }],
+
   // S11 입력 오류 — 묶음 1: 등록에서 나는 것 (답변 · 점수는 묶음 2 · 3에서 더한다)
   S11: ['입력 오류 (등록)', async () => {
     const pdf = createPdf();
@@ -169,7 +201,9 @@ const SCENARIOS = {
     checkRejected('작성자를 검토자로 지정하면 400', await request({ reviewerId: IDS.author }), 400, '작성자 본인은 검토자가 될 수 없어요.');
     checkRejected('최종 승인자가 검토자와 같으면 400', await request({ approverId: IDS.reviewer }), 400, '최종 승인자는 작성자 · 검토자와 다른 사람이어야 해요.');
     checkRejected('승인 전에 새 버전을 등록하면 409', await send('author', 'POST', path, getUpload(createPdf(), { changeReason: '수정' })), 409, '승인 완료된 작업에만 새 버전을 등록할 수 있어요.');
-    await call('author', 'POST', `${base}/review-requests`, { body: REQUEST });
+    const requested = await call('author', 'POST', `${base}/review-requests`, { body: REQUEST });
+    const challenges = await call('author', 'GET', `/api/review-requests/${requested.requestId}/challenges`);
+    checkRejected('답변이 20자 미만이면 400', await send('author', 'POST', `/api/review-requests/${requested.requestId}/answers/submit`, { body: { answers: challenges.map(c => ({ challengeId: c.challengeId, answer: '짧아요', confidence: 'HIGH' })) } }), 400, '1번 답변을 20자 이상 입력해 주세요.');
     checkRejected('검토 요청 뒤에 근거를 더하면 409', await send('author', 'POST', `${base}/evidences`, { form: getForm([['data', { type: 'REFERENCE', title: '책', uri: '' }]]) }), 409, '검토 요청 뒤에는 근거자료를 바꿀 수 없어요.');
 
     const approved = await createApproved('점검 S11 새 버전');

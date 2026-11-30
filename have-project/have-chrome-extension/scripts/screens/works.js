@@ -111,7 +111,7 @@ function showOverview(work) {
   const v = M.getLatestVersion(work), level = M.getVersionLevel(v), rule = level && M.getGateRule(level);
   const items = M.getRevisionItems(v);
   const info = ({
-    SUBMITTED: () => isRegistrationOpen(work) ? ['아직 검토를 요청하지 않았어요', '결과물은 등록됐어요. 기여 기록 · 위험 분석 · 검토 요청을 이어서 해 주세요.', 'warning'] : ['검토 요청이 취소됐어요', `취소 사유: ${escapeHtml(v.canceledRequests.at(-1)?.cancelReason || '')}`, 'warning'],
+    SUBMITTED: () => isRegistrationOpen(work) ? ['아직 검토를 요청하지 않았어요', '결과물은 등록됐어요. 기여 기록 · 위험 분석 · 검토 요청을 이어서 해 주세요.', 'warning'] : ['검토 요청이 취소됐어요', v.canceledRequests.at(-1)?.cancelReason ? `취소 사유: ${escapeHtml(v.canceledRequests.at(-1).cancelReason)}` : '위험 분석과 검토 요청을 다시 해 주세요.', 'warning'],
     CHALLENGE_PENDING: () => ['이해 확인을 작성해 주세요', `위험 ${M.LEVEL[level]} · 과제 ${rule.kinds.length}개 · 통과 기준 ${rule.minScore}/${rule.maxScore}점. 답변은 이 PDF 버전에 연결돼요.`],
     REVIEW_PENDING: () => ['답변을 제출했어요', `검토자 ${escapeHtml(v.request.reviewer)}가 검토를 시작하기 전까지는 요청을 취소할 수 있어요.`],
     IN_REVIEW: () => ['검토 중이에요', '검토자가 파일 해시를 확인하고 버전을 잠갔어요. 이 버전은 더 바꿀 수 없어요.'],
@@ -119,8 +119,9 @@ function showOverview(work) {
     REVISION_REQUIRED: () => [v.revisionRound?.source === 'REJECTION' ? '최종 승인자가 반려했어요' : '수정 요청이 도착했어요', `${items.map(i => `<br>· <b>${escapeHtml(i.section)}</b> ${escapeHtml(i.content)}`).join('')}<br>보완 기한 ${escapeHtml(v.revisionRound?.dueDate || '')}${M.getRevisionState(v.revisionRound) === 'EXPIRED' ? ' (기한 지남)' : ''}`, 'warning'],
     APPROVED: () => v.revocation ? ['승인이 철회됐어요', `${getTimeText(v.revocation.revokedAt)} · ${escapeHtml(v.revocation.reason)}`, 'error'] : v.certificate?.signingState === 'READY' ? ['승인 증명서가 발급됐어요', `v${v.n} 파일에 연결된 승인 기록을 확인하세요.`] : v.certificate?.signingState === 'FAILED' ? ['승인은 완료됐지만 증명서 발급에 실패했어요', '증명서 탭에서 다시 시도할 수 있어요.', 'error'] : ['최종 승인이 기록됐어요', '증명서를 발급하는 중이에요.']
   })[v.status]?.();
-  const canCancel = ['CHALLENGE_PENDING', 'REVIEW_PENDING'].includes(v.status) && v.request?.state === 'REQUESTED';
-  const actions = {
+  const isAuthor = work.ownerId === serverUser?.userId;   // 검토자 · 최종 승인자도 이 화면을 열 수 있다
+  const canCancel = isAuthor && ['CHALLENGE_PENDING', 'REVIEW_PENDING'].includes(v.status) && v.request?.state === 'REQUESTED';
+  const actions = !isAuthor && v.status !== 'APPROVED' ? '' : {
     SUBMITTED: showLink(getNextRoute(work), getNextLabel(work) + showIcon('arrow'), 'btn primary'),
     CHALLENGE_PENDING: showLink(getWorkRoute(work, 'challenge'), '이해 확인하기' + showIcon('arrow'), 'btn primary'),
     REVISION_REQUIRED: showLink(getWorkRoute(work, 'revise'), '수정본 재제출' + showIcon('arrow'), 'btn primary'),

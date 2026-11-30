@@ -280,4 +280,99 @@ class ReviewRequestServiceTest {
         f.setLogin(REVIEWER);
         assertEquals(HttpStatus.FORBIDDEN, assertThrows(ApiException.class, () -> service.submitAnswers(info.getRequestId(), form)).getStatus());
     }
+
+    // ── B15 답변 임시 저장 (묶음 2) ──
+
+    @Test
+    void 답변을_임시_저장하면_제출_시각_없이_남고_길이_하한을_보지_않는다() {
+        ReviewRequestInfo info = request();
+        List<ChallengeInfo> challenges = service.getChallenges(info.getRequestId());
+        List<ChallengeInfo> saved = service.saveAnswers(info.getRequestId(), new AnswerForm(List.of(
+                new AnswerForm.Answer(challenges.get(0).getChallengeId(), "쓰는 중", null),
+                new AnswerForm.Answer(challenges.get(1).getChallengeId(), "", null))));
+        assertEquals("쓰는 중", saved.get(0).getResponse().getAnswer());
+        assertNull(saved.get(0).getResponse().getConfidence());
+        assertNull(saved.get(0).getResponse().getSubmittedAt());
+        assertNull(saved.get(1).getResponse(), "빈 답변은 저장하지 않는다");
+        assertEquals(WorkStatus.CHALLENGE_PENDING, f.getStatus(21L));
+
+        // 본문에 없는 과제는 그대로 두고, 이미 저장한 답변은 비울 수 있다
+        service.saveAnswers(info.getRequestId(), new AnswerForm(List.of(
+                new AnswerForm.Answer(challenges.get(1).getChallengeId(), ANSWER, ConfidenceLevel.LOW))));
+        assertEquals("쓰는 중", service.getChallenges(info.getRequestId()).get(0).getResponse().getAnswer());
+        service.saveAnswers(info.getRequestId(), new AnswerForm(List.of(
+                new AnswerForm.Answer(challenges.get(0).getChallengeId(), "", null))));
+        assertEquals("", service.getChallenges(info.getRequestId()).get(0).getResponse().getAnswer());
+
+        // 임시 저장한 뒤 제출하면 같은 답변 행이 제출된다
+        service.submitAnswers(info.getRequestId(), answers(challenges, ANSWER, ConfidenceLevel.HIGH));
+        assertEquals(NOW, service.getChallenges(info.getRequestId()).get(0).getResponse().getSubmittedAt());
+    }
+
+    @Test
+    void 임시_저장은_상한을_넘으면_400_제출한_뒤면_409_작성자가_아니면_403이다() {
+        ReviewRequestInfo info = request();
+        List<ChallengeInfo> challenges = service.getChallenges(info.getRequestId());
+        ApiException tooLong = assertThrows(ApiException.class,
+                () -> service.saveAnswers(info.getRequestId(), answers(challenges, "가".repeat(10001), null)));
+        assertEquals(HttpStatus.BAD_REQUEST, tooLong.getStatus());
+        assertEquals("2번 답변을 10,000자 이내로 입력해 주세요.", tooLong.getFields().get("answers[1]"));
+
+        f.setLogin(REVIEWER);
+        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ApiException.class,
+                () -> service.saveAnswers(info.getRequestId(), answers(challenges, ANSWER, null))).getStatus());
+
+        f.setLogin(AUTHOR);
+        service.submitAnswers(info.getRequestId(), answers(challenges, ANSWER, ConfidenceLevel.HIGH));
+        ApiException locked = assertThrows(ApiException.class,
+                () -> service.saveAnswers(info.getRequestId(), answers(challenges, ANSWER, null)));
+        assertEquals(HttpStatus.CONFLICT, locked.getStatus());
+        assertEquals("이미 제출한 답변은 수정할 수 없어요. 검토 결과를 기다려 주세요.", locked.getMessage());
+    }
+
+    // ── B15 검토 요청 취소 (묶음 2) ──
+
+    @Test
+    void 취소하면_요청은_CANCELED_버전은_SUBMITTED가_되고_사유를_넘긴다() {
+        ReviewRequestInfo info = request();
+        ReviewRequestInfo canceled = service.cancelRequest(info.getRequestId(), new CancelForm("  파일을 잘못 올렸어요.  "));
+        assertEquals(RequestState.CANCELED, canceled.getState());
+        assertEquals(WorkStatus.SUBMITTED, f.getStatus(21L));
+        verify(f.works).setWorkStatus(WORK, WorkStatus.SUBMITTED, "파일을 잘못 올렸어요.");
+
+        ReviewRequestInfo again = service.requestReview(21L, form(OTHER_REVIEWER, OTHER_APPROVER));
+        assertEquals(RequestState.REQUESTED, again.getState());
+        assertEquals(OTHER_REVIEWER, again.getReviewer().getUserId());
+    }
+
+    @Test
+    void 답변을_제출한_뒤에도_검토_시작_전이면_취소할_수_있다() {
+        ReviewRequestInfo info = request();
+        service.submitAnswers(info.getRequestId(), answers(service.getChallenges(info.getRequestId()), ANSWER, ConfidenceLevel.HIGH));
+        assertEquals(RequestState.CANCELED, service.cancelRequest(info.getRequestId(), new CancelForm("사유")).getState());
+    }
+
+    @Test
+    void 취소는_사유가_없거나_길면_400_검토가_시작됐으면_409_작성자가_아니면_403이다() {
+        ReviewRequestInfo info = request();
+        for (CancelForm form : new CancelForm[] {null, new CancelForm(null), new CancelForm("  "), new CancelForm("가".repeat(501))}) {
+            ApiException e = assertThrows(ApiException.class, () -> service.cancelRequest(info.getRequestId(), form));
+            assertEquals(HttpStatus.BAD_REQUEST, e.getStatus());
+            assertEquals("취소 사유를 500자 이내로 입력해 주세요.", e.getFields().get("reason"));
+        }
+        f.setLogin(REVIEWER);
+        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ApiException.class,
+                () -> service.cancelRequest(info.getRequestId(), new CancelForm("사유"))).getStatus());
+
+        f.setLogin(AUTHOR);
+        ReviewRequest started = f.reviews.getById(info.getRequestId());
+        started.setState(RequestState.IN_REVIEW);
+        f.reviews.save(started);
+        f.putVersion(21L, 1, WorkStatus.IN_REVIEW);
+        ApiException e = assertThrows(ApiException.class, () -> service.cancelRequest(info.getRequestId(), new CancelForm("사유")));
+        assertEquals(HttpStatus.CONFLICT, e.getStatus());
+        assertEquals("검토가 시작되기 전에만 요청을 취소할 수 있어요.", e.getMessage());
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(ApiException.class,
+                () -> service.cancelRequest(999L, new CancelForm("사유"))).getStatus());
+    }
 }

@@ -8,6 +8,7 @@ import have.common.ApiException;
 import have.common.code.RequestState;
 import have.review.service.AnswerForm;
 import have.review.service.AssignedRequest;
+import have.review.service.CancelForm;
 import have.review.service.ChallengeInfo;
 import have.review.service.ReviewForm;
 import have.review.service.ReviewRequestForm;
@@ -20,6 +21,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -27,7 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 검토 요청 · 이해 확인 · 검토 진입점 (클래스 다이어그램 v3의 ReviewRequestController, docs/api.md 5절). 담당 B, B5 ~ B8.
- * 취소 · 답변 임시 저장 · 검토 임시 저장 · 수정 요청(5.4 · 5.6 · 5.10 · 5.12)은 2단계(B13 · B15)에서 더한다.
+ * 취소 · 답변 임시 저장(5.4 · 5.6)은 2단계 묶음 2(B15)에서 더했다.
  */
 @RestController
 public class ReviewRequestController {
@@ -53,10 +55,22 @@ public class ReviewRequestController {
         return requestService.getReviewRequest(versionId);
     }
 
+    /** 5.4 검토 요청 취소 */
+    @PostMapping("/api/review-requests/{requestId}/cancel")
+    public ReviewRequestInfo cancelRequest(@PathVariable long requestId, @RequestBody CancelForm form) {
+        return requestService.cancelRequest(requestId, form);
+    }
+
     /** 5.5 이해 확인 과제 조회 */
     @GetMapping("/api/review-requests/{requestId}/challenges")
     public List<ChallengeInfo> getChallenges(@PathVariable long requestId) {
         return requestService.getChallenges(requestId);
+    }
+
+    /** 5.6 답변 임시 저장 */
+    @PutMapping("/api/review-requests/{requestId}/answers")
+    public List<ChallengeInfo> saveAnswers(@PathVariable long requestId, @RequestBody AnswerForm form) {
+        return requestService.saveAnswers(requestId, form);
     }
 
     /** 5.7 답변 제출 */

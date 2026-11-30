@@ -55,6 +55,10 @@ public class ReviewRequestService {
     static final String NO_REQUEST = "이 버전에는 검토 요청이 없어요.";
     static final String ANSWERS_LOCKED = "이미 제출한 답변은 수정할 수 없어요. 검토 결과를 기다려 주세요.";
 
+    static final String NOT_CANCELABLE = "검토가 시작되기 전에만 요청을 취소할 수 있어요.";
+    static final String REASON_REQUIRED = "취소 사유를 500자 이내로 입력해 주세요.";
+
+    static final int REASON_MAX = 500;
     static final int MESSAGE_MAX = 1000;
     static final int ANSWER_MIN = 20;
     static final int ANSWER_MAX = 10000;
@@ -202,6 +206,75 @@ public class ReviewRequestService {
             reviews.saveResponse(response);
         }
         works.setWorkStatus(target.getWorkId(), WorkStatus.REVIEW_PENDING);
+        return query.getRequestInfo(request, works.getReviewTarget(request.getVersionId()));
+    }
+
+    /**
+     * 답변 임시 저장 (docs/api.md 5.6, B15). 작성자만, 버전이 CHALLENGE_PENDING이고 요청이 REQUESTED일 때.
+     * 길이 하한과 확신 정도는 보지 않고 상한(10,000자)만 본다. 본문에 없는 과제의 답변은 그대로 둔다.
+     */
+    @Transactional
+    public List<ChallengeInfo> saveAnswers(long requestId, AnswerForm form) {
+        ReviewRequest request = query.getRequest(requestId);
+        ReviewTarget target = works.getReviewTarget(request.getVersionId());
+        long userId = query.getCurrentUserId();
+        query.setAuthorized(userId, target.getWorkId(), AuthAction.REQUEST_REVIEW);
+        if (target.getStatus() != WorkStatus.CHALLENGE_PENDING || request.getState() != RequestState.REQUESTED) {
+            throw ApiException.conflict(ANSWERS_LOCKED);
+        }
+        List<Challenge> challenges = reviews.getChallenges(requestId);
+        Map<Long, AnswerForm.Answer> answers = getAnswersByChallenge(form);
+        Map<String, String> fields = new LinkedHashMap<>();
+        for (int i = 0; i < challenges.size(); i++) {
+            AnswerForm.Answer answer = answers.get(challenges.get(i).getChallengeId());
+            if (answer != null && answer.getAnswer() != null && answer.getAnswer().length() > ANSWER_MAX) {
+                fields.put("answers[" + i + "]", (i + 1) + "번 답변을 10,000자 이내로 입력해 주세요.");
+            }
+        }
+        if (!fields.isEmpty()) {
+            throw ApiException.badRequest(fields.values().iterator().next(), fields);
+        }
+
+        for (Challenge challenge : challenges) {
+            AnswerForm.Answer answer = answers.get(challenge.getChallengeId());
+            if (answer == null) {
+                continue;
+            }
+            String text = answer.getAnswer() == null ? "" : answer.getAnswer();
+            ChallengeResponse response = reviews.getResponse(challenge.getChallengeId());
+            if (response == null) {
+                if (text.isEmpty() && answer.getConfidence() == null) {
+                    continue;
+                }
+                response = new ChallengeResponse(null, challenge.getChallengeId(), "", null, null);
+            }
+            response.setAnswer(text, answer.getConfidence());
+            reviews.saveResponse(response);
+        }
+        return getChallenges(requestId);
+    }
+
+    /**
+     * 검토 요청 취소 (docs/api.md 5.4, UC03 대안 흐름, B15). 작성자만, 검토가 시작되기 전(요청이 REQUESTED)에만.
+     * 요청을 CANCELED로 바꾸고 버전을 SUBMITTED로 되돌린다. CANCEL_REQUEST 이력(사유)과 검토자 알림은 옵서버(D)가 남긴다.
+     */
+    @Transactional
+    public ReviewRequestInfo cancelRequest(long requestId, CancelForm form) {
+        ReviewRequest request = query.getRequest(requestId);
+        ReviewTarget target = works.getReviewTarget(request.getVersionId());
+        long userId = query.getCurrentUserId();
+        query.setAuthorized(userId, target.getWorkId(), AuthAction.REQUEST_REVIEW);
+        String reason = form == null || form.getReason() == null ? "" : form.getReason();
+        if (reason.isBlank() || reason.length() > REASON_MAX) {
+            throw ApiException.badRequest(REASON_REQUIRED, Map.of("reason", REASON_REQUIRED));
+        }
+        if (request.getState() != RequestState.REQUESTED
+                || (target.getStatus() != WorkStatus.CHALLENGE_PENDING && target.getStatus() != WorkStatus.REVIEW_PENDING)) {
+            throw ApiException.conflict(NOT_CANCELABLE);
+        }
+        request.setState(RequestState.CANCELED);
+        reviews.save(request);
+        works.setWorkStatus(target.getWorkId(), WorkStatus.SUBMITTED, reason.trim());
         return query.getRequestInfo(request, works.getReviewTarget(request.getVersionId()));
     }
 
