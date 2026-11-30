@@ -1,4 +1,5 @@
-/* D10 로그인 화면. 담당: D */
+/* D10 로그인 화면. 담당: D
+   1130(2단계 기반): 로컬 시연으로 들어가는 길을 없앴다. 로그인하면 서버에서 state를 불러온다(app.js의 reload). */
 'use strict';
 
 let serverUser = null, returnRoute = '#works', loginError = '', canRetrySession = false, authPending = false;
@@ -22,7 +23,6 @@ function showLogin() {
         <button class="btn primary full" type="submit" data-login-control>로그인</button>
       </form>
       ${canRetrySession ? '<button class="btn full" type="button" data-action="retry-session" data-login-control>저장된 계정 다시 확인</button>' : ''}
-      <button class="btn text full" type="button" data-action="open-local-demo" data-login-control>로컬 시연 열기</button>
     </section>
   </main>`;
 }
@@ -31,13 +31,15 @@ function showServerAccount() {
   return `<div class="login-account" aria-label="서버 계정">${serverUser
     ? `<span>서버 계정 <strong>${escapeHtml(serverUser.name)}</strong></span>
        <button class="btn text" type="button" data-action="logout">로그아웃</button>`
-    : '<span>로컬 시연</span><button class="btn text" type="button" data-action="open-login">서버 로그인</button>'
+    : '<span>로그인이 필요해요</span><button class="btn text" type="button" data-action="open-login">서버 로그인</button>'
   }</div>`;
 }
 
 function showLoginRoute(message = '', focus = true) {
   if (route !== '#login') returnRoute = route;
   serverUser = null;
+  state = HaveServerState.createEmptyState();   // 이전 계정의 데이터를 남기지 않는다
+  reviewerActor = approverActor = notifUser = '';
   loginError = message;
   route = '#login';
   history.replaceState(null, '', route);
@@ -51,8 +53,7 @@ function resumeWorkRoute(focus) {
   if (focus) {
     if (route === '#attention') filter = 'attention';
     else if (route === '#works') filter = 'all';
-    setActorFromRoute(route);
-    render(true);
+    return reload(true);
   }
 }
 
@@ -94,8 +95,8 @@ async function submitLogin(form, operation) {
     serverUser = user;
     canRetrySession = false;
     announce('로그인 완료');
-    if (route === '#login') resumeWorkRoute(true);
-    else render();
+    if (route === '#login') await resumeWorkRoute(true);
+    else await reload();
   } catch (error) {
     errorMessage.textContent = getLoginError(error);
   } finally {
@@ -115,7 +116,6 @@ addHandler('submit', event => event.target.id === 'login-form', async event => {
 });
 
 addAction('retry-session', async () => submitLogin($('#login-form'), () => HaveAuthApi.getCurrentUser()));
-addAction('open-local-demo', () => resumeWorkRoute(true));
 addAction('open-login', () => showLoginRoute());
 addAction('logout', async button => {
   if (authPending) return;
@@ -133,4 +133,5 @@ addAction('logout', async button => {
     button.disabled = false;
   }
   showLoginRoute();
+  returnRoute = '#works';   // 직접 로그아웃했으면 다음 계정은 목록에서 시작한다(이전 계정이 보던 작업 주소로 가지 않게)
 });

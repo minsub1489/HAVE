@@ -130,14 +130,42 @@
     return new HaveApiError(status, String(code), String(message), fields);
   }
 
-  async function request(method, path, { body, form } = {}, expectedToken) {
+  // 2단계 기반: 화면이 더할 수 있는 요청 헤더. 인증 · 본문 형식 헤더는 여기서만 정한다.
+  const EXTRA_HEADERS = new Map([['idempotency-key', 'Idempotency-Key']]);
+
+  function setExtraHeaders(headers, extra) {
+    if (extra === undefined) return;
+    if (!extra || typeof extra !== 'object' || Array.isArray(extra)) {
+      throw new HaveApiError(0, 'INVALID_REQUEST', '요청 헤더를 확인해 주세요.');
+    }
+    for (const [name, value] of Object.entries(extra)) {
+      const known = EXTRA_HEADERS.get(String(name).toLowerCase());
+      if (!known || typeof value !== 'string' || !/^[A-Za-z0-9._~-]{1,100}$/.test(value)) {
+        throw new HaveApiError(0, 'INVALID_REQUEST', '요청 헤더를 확인해 주세요.');
+      }
+      headers.set(known, value);
+    }
+  }
+
+  /** Content-Disposition의 filename*=UTF-8''… 또는 filename="…"에서 파일 이름을 읽는다. 없으면 빈 문자열 */
+  function getFileName(disposition) {
+    const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition || '');
+    if (encoded) {
+      try { return decodeURIComponent(encoded[1].trim()); } catch { return ''; }
+    }
+    const plain = /filename="?([^";]+)"?/i.exec(disposition || '');
+    return plain ? plain[1].trim() : '';
+  }
+
+  async function request(method, path, { body, form, headers: extraHeaders, binary = false } = {}, expectedToken) {
     const url = getApiUrl(path);
     if (typeof method !== 'string' || !method) {
       throw new HaveApiError(0, 'INVALID_REQUEST', '요청 메서드를 확인해 주세요.');
     }
     const verb = method.toUpperCase();
     const publicRequest = isPublic(verb, url.pathname);
-    const headers = new Headers({ Accept: 'application/json' });
+    const headers = new Headers({ Accept: binary ? 'application/pdf, application/octet-stream, application/json' : 'application/json' });
+    setExtraHeaders(headers, extraHeaders);
     const requestBody = getRequestBody(body, form, headers);
     let session;
     try {
@@ -157,6 +185,13 @@
       throw new HaveApiError(0, 'NETWORK_ERROR', '서버에 연결할 수 없어요.');
     }
     if (response.status === 204) return null;
+    if (binary && response.ok) {
+      try {
+        return { blob: await response.blob(), fileName: getFileName(response.headers.get('Content-Disposition')) };
+      } catch {
+        throw new HaveApiError(response.status, 'INVALID_RESPONSE', '서버 응답을 읽을 수 없어요.');
+      }
+    }
 
     let payload = null;
     try {
@@ -180,9 +215,20 @@
     throw error;
   }
 
+  /** { role: 'AUTHOR', status: '' } → '?role=AUTHOR'. 비어 있는 값은 뺀다 (2단계 기반) */
+  function getQuery(params = {}) {
+    const query = new URLSearchParams();
+    for (const [name, value] of Object.entries(params)) {
+      if (value !== undefined && value !== null && value !== '') query.set(name, String(value));
+    }
+    const text = query.toString();
+    return text ? `?${text}` : '';
+  }
+
   return {
     HaveApi: {
       request: (method, path, options) => request(method, path, options),
+      getQuery,
       requestForSession: (method, path, token) => request(method, path, undefined, token),
       getSession: () => sessions.getSession(),
       setSession: (session, expectedToken) => sessions.setSession(session, expectedToken),

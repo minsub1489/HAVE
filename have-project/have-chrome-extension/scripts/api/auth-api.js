@@ -58,5 +58,10 @@
     }
   }
 
-  return { login, getCurrentUser, logout };
+  /** 검토자 · 최종 승인자를 고르는 목록 (docs/api.md 3.4). 본인은 빠져 있다. 2단계 기반 */
+  function getUsers(keyword = '') {
+    return api.request('GET', '/api/users' + api.getQuery({ keyword }));
+  }
+
+  return { login, getCurrentUser, logout, getUsers };
 });

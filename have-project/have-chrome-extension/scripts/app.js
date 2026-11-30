@@ -1,6 +1,8 @@
 /* HAVE 사용자 화면 (1123) — 사이드 패널·전체 탭 공통.
    팀원의 확장 프로그램(11-23) 화면 구성과 스타일을 유지하고, 1118 산출물의 규칙과 빠진 기능(검토 시작·철회·알림·요청 취소·공유 링크·이력 해시)을 넣었다.
    1128: 화면별 그리기와 이벤트 처리를 screens/*.js로 옮겼다(동작은 그대로). 이 파일에는 화면 틀, 라우팅, 저장, 공통 도구, 이벤트 배분만 남는다.
+   1130(2단계 기반): 로컬 저장(IndexedDB)과 "역할 시연"을 걷어 내고 서버 방식으로 바꿨다. state는 HaveServerState.load()가 서버 응답으로 만든다(모양은 1.1.0 그대로).
+        화면 파일은 reload()로 다시 불러오고 runCommand()로 서버 명령을 보낸다. 쓰는 법은 읽어주세요.md의 "서버 연동".
    담당: D (화면 틀). 화면을 고칠 때는 screens/의 해당 파일을 고친다. */
 'use strict';
 const core = HaveCore;
@@ -28,20 +30,20 @@ const paths = {
   bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/>'
 };
 const showIcon = name => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${paths[name] || paths.file}</svg>`;
-const store = new HaveStorage.WorkspaceStore();
-const syncChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('have-extension-sync-1123') : null;
 
-let state, storeRevision = 0, route = location.hash || '#works', query = '', filter = 'all', sort = 'newest';
+let state = HaveServerState.createEmptyState(), route = location.hash || '#works', query = '', filter = 'all', sort = 'newest';
 let editor = null, editorStep = 0, editorErrors = {}, dirty = false, saving = false, storageError = '', savedAt = '';
 let questionIndex = 0, answerDraft = null, comparison = null, compareRequest = 0, toastTimer, fileChecking = false, conflictSnapshot = null;
-let reviewerActor = M.USERS.reviewers[0], approverActor = M.USERS.approvers[0], notifUser = M.USERS.author, roleSubmitting = false;
+// 검토자 · 최종 승인자 · 알림을 보는 사람은 모두 로그인한 사용자다(reload가 맞춘다). 1.1.0의 "역할 시연" 변수 이름을 그대로 둔다.
+let reviewerActor = '', approverActor = '', notifUser = '', roleSubmitting = false;
+let commandError = null;   // 마지막 runCommand의 오류(HaveApiError). 성공하면 null
 let reviewDraft = null, revisionDraft = null, requestDraft = null;
 const conditionsCache = new Map(), chainCache = new Map();
 let verifyView = null, verifiedRoutes = new Set();
 
 const getTimeText = value => value ? new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Seoul' }).format(new Date(value)).replace(/\. /g, '.').replace(/\.$/, '') + ' KST' : '';
 const getChangedAt = work => work.events.at(-1)?.at || M.getLatestVersion(work).createdAt;
-const getSizeText = bytes => bytes < 1024 * 1024 ? (bytes / 1024).toFixed(1) + ' KB' : (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+const getSizeText = bytes => !Number.isFinite(bytes) ? '—' : bytes < 1024 * 1024 ? (bytes / 1024).toFixed(1) + ' KB' : (bytes / (1024 * 1024)).toFixed(1) + ' MB';
 const showBadge = (label, tone = 'neutral') => `<span class="badge ${tone}">${escapeHtml(label)}</span>`;
 const showStatusBadge = version => { const s = M.getStatus(version); return showBadge(s.label, s.tone); };
 const showLink = (hash, text, className = '', extra = '') => `<a href="${escapeHtml(hash)}" data-route="${escapeHtml(hash)}" class="${className}" ${extra}>${text}</a>`;
@@ -52,7 +54,7 @@ const isRoleRoute = hash => /(?:^#(?:review-queue|approval-queue)$|\/(?:review|a
 const isAuthorWork = hash => hash.startsWith('#work/') && !isRoleRoute(hash);
 const getCurrentWork = () => M.getWork(state, route.split('/')[1]);
 const getRoleActor = () => route.includes('approval') ? approverActor : reviewerActor;
-const getCurrentUser = () => isRoleRoute(route) ? getRoleActor() : route === '#notifications' ? notifUser : M.USERS.author;
+const getCurrentUser = () => serverUser?.name || '';
 
 function showToast(message) { $('#toast').textContent = message; $('#toast').classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').classList.remove('show'), 4500); }
 function announce(message) { $('#announcer').textContent = message; }
@@ -71,37 +73,33 @@ function showContributions(version) {
   return `<div class="stack"><div><div class="detail-label">기여 기록</div><ul class="plain-list">${c}</ul></div>${e ? `<div><div class="detail-label">근거자료</div><ul class="plain-list">${e}</ul></div>` : ''}</div>`;
 }
 const viewHelpers = { escapeHtml, showIcon, showLink, showNotice, showBadge, getTimeText, getWorkRoute, showContributions };
-function showFootnote() { return `<footer class="footnote">${showIcon('info')}<span>로컬 시연 · 작업과 역할 선택은 이 브라우저에 저장됩니다.</span></footer>`; }
+function showFootnote() { return `<footer class="footnote">${showIcon('info')}<span>HAVE 서버에 연결됨 · 로그인한 계정의 작업을 보여 줍니다.</span></footer>`; }
 
 // ── 배지·동기화 ───────────────────────────────────────────────
 function setExtensionBadge() {
   if (!state?.works || !globalThis.chrome?.runtime?.sendMessage) return;
-  try { chrome.runtime.sendMessage({ type: 'HAVE_BADGE_UPDATE', count: M.getWorks(state, '', 'attention').length }).catch(() => {}); } catch {}
+  try { chrome.runtime.sendMessage({ type: 'HAVE_BADGE_UPDATE', count: M.getWorks(getMyState(), '', 'attention').length }).catch(() => {}); } catch {}
 }
 function openCurrentRouteInTab() {
   const hash = route || '#works';
   if (globalThis.chrome?.runtime?.sendMessage) chrome.runtime.sendMessage({ type: 'HAVE_OPEN_TAB', hash }).catch(() => {});
   else window.open(location.href.split('#')[0] + hash, '_blank', 'noopener');
 }
-if (syncChannel) {
-  syncChannel.onmessage = async event => {
-    if (!event?.data || event.data.revision === storeRevision || dirty || saving || fileChecking || roleSubmitting) return;
-    try {
-      const stored = await store.getStored();
-      if (stored && stored.revision !== storeRevision && stored.data?.schema === 2) { state = stored.data; storeRevision = stored.revision; render(); setExtensionBadge(); }
-    } catch {}
-  };
-}
 
 // ── 공통 틀 ──────────────────────────────────────────────────
+/** 내가 작성자인 작업만 담은 state. "내 작업" · "내 확인 필요"가 쓴다(state.works에는 내가 검토자 · 최종 승인자인 작업도 들어 있다). */
+function getMyState() {
+  return { ...state, works: state.works.filter(w => w.ownerId === serverUser?.userId) };
+}
 function showNav() {
-  const attention = M.getWorks(state, '', 'attention').length;
-  const reviewCount = M.USERS.reviewers.reduce((t, a) => t + R.getPendingWorks(state, 'review', a).length, 0);
-  const approvalCount = M.USERS.approvers.reduce((t, a) => t + R.getPendingWorks(state, 'approval', a).length, 0);
+  const mine = getMyState();
+  const attention = M.getWorks(mine, '', 'attention').length;
+  const reviewCount = R.getPendingWorks(state, 'review', reviewerActor).length;
+  const approvalCount = R.getPendingWorks(state, 'approval', approverActor).length;
   const unread = M.getUnreadCount(state, notifUser);
   return `<nav class="navigation" aria-label="주 메뉴">${[
-    ['#works', 'grid', '내 작업', state.works.length], ['#attention', 'clock', '내 확인 필요', attention], ['#notifications', 'bell', '알림', unread], ['#certificates', 'award', '승인 증명서', '']
-  ].map(([hash, glyph, label, count]) => showNavLink(hash, glyph, label, count, route === hash || (hash === '#works' && isAuthorWork(route)))).join('')}<div class="nav-group-label">역할 시연</div>
+    ['#works', 'grid', '내 작업', mine.works.length], ['#attention', 'clock', '내 확인 필요', attention], ['#notifications', 'bell', '알림', unread], ['#certificates', 'award', '승인 증명서', '']
+  ].map(([hash, glyph, label, count]) => showNavLink(hash, glyph, label, count, route === hash || (hash === '#works' && isAuthorWork(route)))).join('')}<div class="nav-group-label">검토 · 승인</div>
   ${showNavLink('#review-queue', 'edit', '검토할 작업', reviewCount, route === '#review-queue' || /\/review$/.test(route))}
   ${showNavLink('#approval-queue', 'shield', '승인할 작업', approvalCount, route === '#approval-queue' || /\/approval(\/\d+)?$/.test(route))}</nav>`;
 }
@@ -117,16 +115,25 @@ function showMobileDock() {
 }
 function showShell(body, label = '내 작업') {
   const user = getCurrentUser();
-  const role = isRoleRoute(route) ? (route.includes('approval') ? '최종 승인자 · 역할 시연' : '검토자 · 역할 시연') : user === M.USERS.author ? '작성자' : '알림 보기';
-  return `<div class="shell"><aside class="sidebar">${showBrand()}<div style="margin-top:48px"><div class="side-label">작업 공간</div>${showNav()}</div><div class="sidebar-bottom"><button class="side-guide" data-action="guide">${showIcon('book')}HAVE 사용 가이드${showIcon('chevron')}</button><div class="side-footer">HAVE · EXTENSION 1123</div></div></aside>
+  const role = isRoleRoute(route) ? (route.includes('approval') ? '최종 승인자' : '검토자') : serverUser?.email || '';
+  const loadAlert = state.loadErrors?.length ? `일부 정보를 불러오지 못했어요 (${state.loadErrors.map(e => e.name).join(' · ')}). ${state.loadErrors[0].message}` : '';
+  return `<div class="shell"><aside class="sidebar">${showBrand()}<div style="margin-top:48px"><div class="side-label">작업 공간</div>${showNav()}</div><div class="sidebar-bottom"><button class="side-guide" data-action="guide">${showIcon('book')}HAVE 사용 가이드${showIcon('chevron')}</button><div class="side-footer">HAVE · EXTENSION 1.2</div></div></aside>
   <div class="content-shell"><header class="topbar"><button class="btn icon-only mobile-menu" data-action="menu" aria-label="주 메뉴 열기" aria-haspopup="dialog">${showIcon('menu')}</button><div class="breadcrumb"><span>HAVE</span>${showIcon('chevron')}<strong>${escapeHtml(label)}</strong></div>
-  <div class="top-actions"><button type="button" class="btn icon-only ext-popout-btn" data-action="open-tab" title="새 탭에서 크게 보기" aria-label="새 탭에서 크게 보기">${showIcon('external')}</button><span class="demo-tag">LOCAL EXTENSION</span><div class="profile"><span class="avatar">${escapeHtml(user[0])}</span><span>${escapeHtml(user)}<small>${role}</small></span></div></div></header>
-  ${showServerAccount()}${storageError ? `<div role="alert" class="storage-alert">${escapeHtml(storageError)} <button class="btn" data-action="retry-save">다시 저장</button></div>` : ''}<main id="main" class="main">${body}${showFootnote()}</main></div>${showMobileDock()}</div>`;
+  <div class="top-actions"><button type="button" class="btn icon-only ext-popout-btn" data-action="open-tab" title="새 탭에서 크게 보기" aria-label="새 탭에서 크게 보기">${showIcon('external')}</button><button type="button" class="btn icon-only" data-action="reload" title="서버에서 다시 불러오기" aria-label="서버에서 다시 불러오기">${showIcon('refresh')}</button><span class="demo-tag">SERVER</span><div class="profile"><span class="avatar">${escapeHtml(user[0] || '?')}</span><span>${escapeHtml(user)}<small>${role}</small></span></div></div></header>
+  ${showServerAccount()}${storageError || loadAlert ? `<div role="alert" class="storage-alert">${escapeHtml(storageError || loadAlert)} <button class="btn" data-action="reload">다시 불러오기</button></div>` : ''}<main id="main" class="main">${body}${showFootnote()}</main></div>${showMobileDock()}</div>`;
 }
 
 // ── 화면 그리기 ───────────────────────────────────────────────
 function render(focus = false) {
   if (!state) return;
+  try { showRoute(focus); }
+  catch (error) {
+    // 한 화면의 오류가 전체를 비우지 않게 한다. 어느 화면에서 났는지 볼 수 있도록 문장을 그대로 보여 준다.
+    console.error(error);
+    $('#app').innerHTML = showShell(showHeading('화면을 그리지 못했어요', route) + showNotice('오류', escapeHtml(error.message), 'error', '<div class="space-top"><button class="btn" data-action="reload">다시 불러오기</button></div>'));
+  }
+}
+function showRoute(focus) {
   const parts = route.split('/');
   if (route === '#login') {
     if (!focus && $('#login-form')) return;
@@ -173,32 +180,66 @@ async function go(hash, skipGuard = false) {
   answerDraft = null; questionIndex = 0; reviewDraft = null; revisionDraft = null; requestDraft = null; verifyView = null;
   route = hash;
   if (hash === '#attention') filter = 'attention'; else if (hash === '#works') filter = 'all';
-  if (hash === '#review-queue' && !R.getPendingWorks(state, 'review', reviewerActor).length) reviewerActor = M.USERS.reviewers.find(a => R.getPendingWorks(state, 'review', a).length) || reviewerActor;
-  if (hash === '#approval-queue' && !R.getPendingWorks(state, 'approval', approverActor).length) approverActor = M.USERS.approvers.find(a => R.getPendingWorks(state, 'approval', a).length) || approverActor;
-  setActorFromRoute(hash);
-  const parts = hash.split('/');
-  if (hash.endsWith('/revise')) {
-    const work = M.getWork(state, parts[1]);
-    if (work && M.getLatestVersion(work).revisionRound?.state === 'OPEN') await persist(M.openRevision(state, work.id));
-  }
-  history.pushState(null, '', hash); render(true);
+  history.pushState(null, '', hash);
+  // 화면을 옮길 때마다 서버에서 다시 불러온다(다른 사람이 그사이 바꾼 상태를 보기 위해). 로그인 전이면 그리기만 한다.
+  if (serverUser && hash !== '#login') await reload(true); else render(true);
 }
 
-async function persist(next) {
-  if (saving) return false;
-  saving = true; announce('기록을 저장하는 중');
+// ── 서버 연동 (2단계 기반) ─────────────────────────────────────
+/** 서버에서 state를 다시 만들고 화면을 다시 그린다. 실패하면 이전 state를 두고 오류를 알린다. */
+async function reload(focus = false) {
+  if (!serverUser) { render(focus); return false; }
+  const user = serverUser;
   try {
-    await M.sealEvents(next);
-    storeRevision = await store.save(next, storeRevision);
+    const next = await HaveServerState.load(user);
+    if (serverUser !== user) return false;      // 불러오는 사이에 로그아웃 · 계정 전환
     state = next; storageError = '';
-    announce('저장 완료'); setExtensionBadge();
-    syncChannel?.postMessage({ revision: storeRevision, route });
-    return true;
+    reviewerActor = approverActor = notifUser = user.name;
   } catch (error) {
-    storageError = error.name === 'ConflictError' ? '다른 창에서 변경한 기록이 있어요. 현재 입력은 보존됐어요. 최신 기록을 불러온 뒤 다시 저장해 주세요.' : '기록을 저장하지 못했어요. 입력은 유지됐어요. 저장 공간을 확인한 뒤 다시 시도해 주세요.';
-    if (error.name === 'ConflictError') conflictSnapshot = await store.getStored();
-    announce(storageError); showToast(storageError); return false;
-  } finally { saving = false; }
+    if (error?.status === 401) return false;    // HaveApi가 로그인 화면으로 보낸다
+    storageError = `서버에서 불러오지 못했어요. ${error?.message || ''}`;
+    announce(storageError);
+  }
+  render(focus); setExtensionBadge();
+  return !storageError;
+}
+
+/**
+ * 서버 명령을 보내고 화면을 다시 불러온다. 화면 파일의 버튼 · 양식 처리가 쓴다.
+ *   run: API를 부르는 함수(Promise). 예) () => HaveReviewApi.cancelRequest(requestId, { reason })
+ *   message: 성공했을 때 보여 줄 토스트, form: 오류를 보여 줄 양식(그 안의 .review-error · .form-error 자리. 없으면 토스트)
+ * 성공하면 run()의 결과(없으면 true)를 돌려준다. 실패하면 false이고 commandError에 HaveApiError(status · code · message · fields)가 남는다.
+ * 409 · 404(그사이 상태가 바뀜)면 최신 상태를 다시 그린 뒤 문장을 토스트로 보여 준다.
+ */
+async function runCommand(run, { message = '', form = null } = {}) {
+  if (saving) return false;
+  saving = true; commandError = null; announce('처리하는 중');
+  let result;
+  try { result = await run(); }
+  catch (error) {
+    saving = false; commandError = error;
+    const text = error?.message || '요청을 처리하지 못했어요.';
+    if (error?.status === 401) return false;
+    if (error?.status === 409 || error?.status === 404) { await reload(); showToast(text); }
+    else {
+      const box = form?.querySelector('.review-error, .form-error');
+      if (box) { box.textContent = text; box.hidden = false; box.focus?.(); } else showToast(text);
+    }
+    announce(text);
+    return false;
+  }
+  saving = false; dirty = false;
+  await reload();
+  if (message) showToast(message);
+  announce(message || '처리 완료');
+  return result ?? true;
+}
+
+/** 1.1.0의 로컬 저장 자리. 서버 방식에서는 쓰지 않는다 — 아직 서버에 연결하지 않은 버튼이 부르면 알려 주기만 한다. */
+async function persist() {
+  const text = '이 기능은 아직 서버에 연결되지 않았어요.';
+  showToast(text); announce(text);
+  return false;
 }
 
 function showGuide(menu = false) {
@@ -210,9 +251,7 @@ function showGuide(menu = false) {
     <li><b>검토</b>검토자는 ‘검토 시작’으로 파일 해시를 대조한 뒤 점수·근거·체크리스트·보완 요청을 입력해요.</li>
     <li><b>수정본 재제출</b>피드백마다 반영 여부와 답변을 적고 새 파일을 올리면 다음 버전이 바로 검토 대기가 돼요.</li>
     <li><b>최종 승인 · 반려 · 철회</b>최종 승인자가 승인하면 증명서가 자동 발급돼요. 승인 뒤에도 철회할 수 있어요.</li>
-    <li><b>공유와 검증</b>증명서 탭에서 공유 링크를 만들면, 받은 사람이 승인 효력과 파일 일치를 확인해요.</li></ol>
-    <h3 class="space-top">시연 설정</h3><label class="row"><input type="checkbox" data-action="toggle-fail-demo" ${state.demo?.failNextIssue ? 'checked' : ''}>다음 증명서 발급을 한 번 실패시키기</label>
-    <p class="small muted">발급 실패와 재시도(UC07)를 볼 때 켜요.</p><button class="btn space-top" data-action="reset-demo">시연 데이터 처음으로</button>`}</div>`;
+    <li><b>공유와 검증</b>증명서 탭에서 공유 링크를 만들면, 받은 사람이 승인 효력과 파일 일치를 확인해요.</li></ol>`}</div>`;
   dialog.showModal(); dialog.addEventListener('close', () => previous?.isConnected && previous.focus(), { once: true });
 }
 function download(data, name, type = 'application/pdf') {
@@ -249,16 +288,7 @@ addAction(['guide', 'menu'], async (button, work, action) => { showGuide(action 
 addAction('close-dialog', async (button, work, action) => { $('#dialog').close(); });
 addAction('open-tab', async (button, work, action) => { if ($('#dialog').open) $('#dialog').close(); openCurrentRouteInTab(); });
 addAction('copy-text', async (button, work, action) => { await copy(button.dataset.text); });
-addAction('toggle-fail-demo', async (button, work, action) => { const next = structuredClone(state); next.demo.failNextIssue = button.checked; if (await persist(next)) showToast(button.checked ? '다음 증명서 발급이 한 번 실패해요.' : '발급 실패 시연을 껐어요.'); });
-addAction('reset-demo', async (button, work, action) => {
-  if (!(await confirmDialog('시연 데이터를 처음으로 되돌릴까요?', '이 브라우저에 저장된 작업과 알림이 모두 시연 초기 상태로 바뀌어요.', '되돌리기', '취소'))) return;
-  $('#dialog').close();
-  if (await persist(await HaveSeed.createSeed())) { chainCache.clear(); conditionsCache.clear(); verifiedRoutes.clear(); await go('#works', true); showToast('시연 데이터를 처음으로 되돌렸어요.'); }
-});
-addAction('retry-save', async (button, work, action) => {
-  if (conflictSnapshot) { state = conflictSnapshot.data; storeRevision = conflictSnapshot.revision; conflictSnapshot = null; storageError = ''; dirty = false; await go(route, true); showToast('최신 기록을 불러왔어요. 입력을 다시 확인해 주세요.'); }
-  else render();
-});
+addAction('reload', async (button, work, action) => { if ($('#dialog').open) $('#dialog').close(); if (await reload()) showToast('서버에서 다시 불러왔어요.'); });
 
 document.addEventListener('click', async event => {
   if (event.target.closest('.skip-link')) { event.preventDefault(); $('#main')?.setAttribute('tabindex', '-1'); $('#main')?.focus(); return; }
@@ -301,20 +331,11 @@ window.addEventListener('popstate', async () => {
 async function init() {
   try {
     if (!crypto.subtle) throw new Error('파일 해시 계산을 위해 Chrome에서 다시 열어 주세요.');
-    await store.open();
-    const stored = await store.getStored();
-    if (stored) {
-      if (stored.data?.schema !== 2 || !Array.isArray(stored.data.works)) throw new Error('저장 기록의 형식을 확인할 수 없어요.');
-      state = stored.data; storeRevision = stored.revision;
-    } else { state = await HaveSeed.createSeed(); storeRevision = await store.save(state, 0); }
     await restoreLogin();
     if (route === '#attention') filter = 'attention';
-    setActorFromRoute(route);
-    render(); setExtensionBadge();
-    if (state.works.some(w => w.versions.some(v => v.certificate?.signingState === 'PENDING'))) scheduleOutbox(300);
+    if (serverUser) await reload(); else render();
   } catch (error) {
-    if (error.name === 'ConflictError') { location.reload(); return; }
-    $('#app').innerHTML = `<main id="main" class="loading-screen"><h1>작업을 불러올 수 없어요</h1><p>${escapeHtml(error.message)}</p><p>기존 브라우저 기록은 삭제하지 않았어요.</p><button class="btn primary" id="retry-load">다시 불러오기</button></main>`;
+    $('#app').innerHTML = `<main id="main" class="loading-screen"><h1>작업을 불러올 수 없어요</h1><p>${escapeHtml(error.message)}</p><button class="btn primary" id="retry-load">다시 불러오기</button></main>`;
     $('#retry-load').onclick = () => location.reload();
   }
 }

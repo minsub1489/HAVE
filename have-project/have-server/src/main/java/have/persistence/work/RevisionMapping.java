@@ -38,6 +38,7 @@ public class RevisionMapping implements TableMapping<Revision> {
     public Map<String, Object> getColumns(Revision entity) {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("revision_id", entity.getRevisionId());
+        row.put("version_id", entity.getVersionId());
         row.put("review_id", entity.getReviewId());
         row.put("case_id", entity.getCaseId());
         row.put("submitted_version_id", entity.getSubmittedVersionId());
@@ -52,6 +53,7 @@ public class RevisionMapping implements TableMapping<Revision> {
     public Revision getEntity(Map<String, Object> row) {
         return new Revision(
                 RowValues.getLong(row, "revision_id"),
+                RowValues.getLong(row, "version_id"),
                 RowValues.getLong(row, "review_id"),
                 RowValues.getLong(row, "case_id"),
                 RowValues.getLong(row, "submitted_version_id"),
@@ -63,6 +65,6 @@ public class RevisionMapping implements TableMapping<Revision> {
 
     @Override
     public Revision setGeneratedKey(Revision entity, long key) {
-        return new Revision(key, entity.getReviewId(), entity.getCaseId(), entity.getSubmittedVersionId(), entity.getState(), entity.getDueDate(), entity.getChangeNote(), entity.getResponse());
+        return new Revision(key, entity.getVersionId(), entity.getReviewId(), entity.getCaseId(), entity.getSubmittedVersionId(), entity.getState(), entity.getDueDate(), entity.getChangeNote(), entity.getResponse());
     }
 }

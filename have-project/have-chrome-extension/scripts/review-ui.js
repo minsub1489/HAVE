@@ -157,7 +157,7 @@
     const version = ctx.n ? M.getVersion(work, ctx.n) : M.getLatestVersion(work);
     if (!version) return showNotice('버전을 찾을 수 없어요', '목록에서 다시 선택해 주세요.', 'warning');
     const assigned = mode === 'review' ? version.request?.reviewer : version.request?.approver;
-    if (actor !== assigned) return showNotice('지정된 참가자의 화면이에요', `${escapeHtml(assigned || '지정된 사람')}의 시연 역할로 전환해 주세요.`, 'warning');
+    if (actor !== assigned) return showNotice('지정된 참가자의 화면이에요', `${escapeHtml(assigned || '지정된 사람')} 계정으로 로그인하면 볼 수 있어요.`, 'warning');
 
     let actions = '';
     if (mode === 'review') {

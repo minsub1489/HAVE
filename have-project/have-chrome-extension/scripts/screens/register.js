@@ -18,7 +18,7 @@ function showEditor() {
 function showRequestAgain(work) {
   const v = M.getLatestVersion(work);
   if (v.status !== 'SUBMITTED') return showNotice('검토를 다시 요청할 수 있는 상태가 아니에요', '검토 요청을 취소한 작업에서만 쓸 수 있어요.', 'neutral');
-  if (!requestDraft || requestDraft.workId !== work.id) requestDraft = { ...REG.getEmptyForm(work), workId: work.id, riskScores: [...v.risk.scores], rationale: v.risk.rationale, reviewer: v.canceledRequests.at(-1)?.reviewer || '', approver: v.canceledRequests.at(-1)?.approver || '' };
+  if (!requestDraft || requestDraft.workId !== work.id) requestDraft = { ...REG.getEmptyForm(work), workId: work.id, ...(v.risk ? { riskScores: [...v.risk.scores], rationale: v.risk.rationale } : {}), reviewer: v.canceledRequests?.at(-1)?.reviewer || '', approver: v.canceledRequests?.at(-1)?.approver || '' };   // 2단계 기반: 위험 분석이 아직 없는 버전(서버 등록 직후)도 연다
   return `<form id="request-form" class="stack" novalidate style="max-width:760px">
     <section class="panel"><div class="panel-head"><h2>위험 분석</h2></div><div class="panel-body">${REG.showRiskStep(requestDraft, editorErrors, getRegContext())}</div></section>
     <section class="panel"><div class="panel-head"><h2>검토 요청</h2></div><div class="panel-body">${REG.showRequestStep(requestDraft, editorErrors, getRegContext())}</div></section>

@@ -144,13 +144,15 @@ class WorkRepositoryTest {
 
     @Test
     void 수정_회차를_저장하고_근거로_찾는다() {
-        Revision saved = revisions.save(new Revision(null, 31L, null, null, RevisionState.OPEN, LocalDate.of(2026, 12, 2), "", ""));
-        revisions.save(new Revision(null, null, 41L, null, RevisionState.OPEN, null, "", ""));
+        Revision saved = revisions.save(new Revision(null, 21L, 31L, null, null, RevisionState.OPEN, LocalDate.of(2026, 12, 2), "", ""));
+        revisions.save(new Revision(null, 23L, null, 41L, null, RevisionState.OPEN, null, "", ""));
 
         assertNotNull(saved.getRevisionId());
         assertEquals(LocalDate.of(2026, 12, 2), revisions.getByReview(31L).getDueDate());
         assertNull(revisions.getByCase(41L).getReviewId());
         assertNull(revisions.getByReview(999L));
+        assertEquals(31L, revisions.getByVersion(21L).getReviewId());
+        assertNull(revisions.getByVersion(999L));
 
         saved.setState(RevisionState.SUBMITTED);
         saved.setSubmittedVersionId(22L);

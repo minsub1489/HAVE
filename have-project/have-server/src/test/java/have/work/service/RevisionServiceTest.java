@@ -46,6 +46,8 @@ class RevisionServiceTest {
         long revisionId = service.createRevision(versionId, 31L, null, LocalDate.of(2026, 12, 2));
 
         Revision saved = revisions.getRevision(revisionId);
+        assertEquals(versionId, saved.getVersionId());
+        assertEquals(revisionId, revisions.getByVersion(versionId).getRevisionId());
         assertEquals(31L, saved.getReviewId());
         assertNull(saved.getCaseId());
         assertNull(saved.getSubmittedVersionId());

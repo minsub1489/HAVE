@@ -23,6 +23,7 @@ import have.common.code.RiskLevel;
 import have.common.code.WorkStatus;
 import have.persistence.review.ReviewRepository;
 import have.review.ConfirmedResult;
+import have.review.FeedbackPoint;
 import have.review.IReviewResult;
 import have.review.gate.GatePolicy;
 import have.review.gate.GateStrategy;
@@ -226,6 +227,14 @@ public class ReviewService implements IReviewResult {
                 .allMatch(item -> !item.isRequired() || checked.getOrDefault(item.getItemId(), false));
         return risk != null && query.getPolicy(risk.getPolicyVersion()).judge(risk, evaluations) && isAllChecked
                 && reviews.getFeedbackItems(result.getReviewId()).isEmpty();
+    }
+
+    /** 그 검토 회차의 보완 요청 항목(번호 순). 02의 재제출이 부른다(2단계 가이드라인 결정 2). */
+    @Override
+    public List<FeedbackPoint> getFeedbackItems(long reviewId) {
+        return reviews.getFeedbackItems(reviewId).stream()
+                .map(item -> new FeedbackPoint(item.getFeedbackItemId(), item.getTargetSection(), item.getContent()))
+                .toList();
     }
 
     /** 지정 검토자가 아니거나 작성자 본인이면 403. */

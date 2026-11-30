@@ -149,7 +149,8 @@
     const strategy = GATE_STRATEGY[level];
     return strategy ? { level, ...strategy, maxScore: strategy.kinds.length * 2 } : null;
   }
-  const getVersionLevel = version => getRiskLevel(version.risk.scores, { ...GATE_POLICY, version: version.risk.policyVersion });
+  // 위험 분석이 아직 없는 버전(서버에서는 등록 직후가 그렇다)은 등급이 없다 — 2단계 기반에서 null을 허용
+  const getVersionLevel = version => version.risk ? getRiskLevel(version.risk.scores, { ...GATE_POLICY, version: version.risk.policyVersion }) : null;
 
   function getRevisionItems(version) {
     const r = version.revisionRound;

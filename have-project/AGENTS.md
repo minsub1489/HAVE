@@ -8,13 +8,28 @@ HAVE(AI 협업 결과물 인간 승인 증명 시스템)의 실제 제품입니�
 
 | 만드는 것 | 폴더 | 지금 상태 |
 | --- | --- | --- |
-| 서버 | `have-server/` | Java 21 + Spring Boot 4.1.3 + JDBC + PostgreSQL. 뼈대만 있고 빌드 · 실행됨 |
-| 크롬 확장 프로그램 | `have-chrome-extension/` | 순수 JavaScript(Manifest V3). 브라우저 로컬 시연 상태. 서버 호출로 바꾸는 중 |
-| 공개 검증 페이지 | `have-server/src/main/resources/static/verify/` | 자리만 있음 |
+| 서버 | `have-server/` | Java 21 + Spring Boot 4.1.3 + JDBC + PostgreSQL. 1단계 API(등록 ~ 승인 · 증명서 · 공개 검증)가 구현돼 있음. 2단계에 재제출 · 수정 요청 · 반려 · 철회 · 이력 조회를 더함 |
+| 크롬 확장 프로그램 | `have-chrome-extension/` | 순수 JavaScript(Manifest V3). 2단계 기반(11/30)부터 서버 방식(로그인 필수, 서버 데이터로 화면을 그림). 버튼의 서버 연결을 2단계에 함 |
+| 공개 검증 페이지 | `have-server/src/main/resources/static/verify/` | 구현됨 |
 
-**두 단계로 진행합니다.** 11/30(월) 18시까지는 **1단계**입니다. 네 명이 연락하거나 중간 결과를 나누지 않고 각자 브랜치(`phase1/a` 등)에서 일합니다. 11/30 저녁에 한 번에 합친 뒤부터는 **2단계**이고, 평소처럼 작은 PR로 매일 합칩니다. 1단계에는 이 문서 4절의 규칙에 더해 **바로 아래의 1단계 규칙**을 반드시 지킵니다.
+**두 단계로 진행합니다.** 11/30(월) 18시까지의 **1단계**(네 명이 각자 브랜치에서)는 끝났고 `main`에 합쳤습니다. 지금은 **2단계**이고, 팀장 혼자 `main`에서 남은 일을 끝냅니다(11/30 변경). 이 문서 4절의 규칙에 더해 **바로 아래의 2단계 규칙**을 지킵니다.
 
-### 1단계 규칙 (11/30 18시까지)
+### 2단계 규칙 (11/30 밤 ~ 12/4) — 지금 적용
+
+기준 문서는 `HAVE_2단계_개발_가이드라인.md`입니다. **11/30에 계획이 바뀌어 2단계는 팀장 혼자 `main`에서 끝냅니다**(브랜치 분담 · 파일 소유 · 담당별 메모 없음). 작업 도구는 Claude 데스크톱 앱의 Code 탭(Local, 팀장 PC의 Windows)이고, 한글이 없는 경로에 받은 레포(`C:\Users\eman2\HAVE`)의 `have-project` 폴더에서 실행합니다(가이드라인 7.1). 셸은 Git Bash(`./gradlew test`)나 PowerShell(`.\gradlew.bat test`)입니다. 작업 전에 그 문서의 0절(한눈에 보기) · 4절(결정) · 5절(확장 프로그램 연동) · 6절의 해당 묶음과 `docs/phase2/진행기록.md`(어디까지 했는지)를 읽습니다.
+
+1. **묶음 단위로 일합니다.** 남은 일은 유스케이스 흐름 순서의 묶음 0 ~ 10입니다. 한 묶음에서 서버 항목 → 화면 연결 → 테스트 → 화면 확인까지 끝내고, 끝나면 `docs/phase2/진행기록.md`를 고칩니다. 사용자가 묶음을 말하지 않았으면 진행기록에서 다음 묶음을 찾습니다.
+2. **`docs/api.md`가 서버와 화면의 기준입니다.** 주소 · 본문 · 오류 문장을 바꾸거나 더해야 하면 코드와 문서를 함께 고칩니다. 인터페이스 · 스키마를 바꾸거나 설계서에 없는 클래스 · 오퍼레이션을 더하면 `docs/design-changes.md`에 한 줄을 더합니다.
+3. **화면은 서버 방식으로 연결합니다.** 버튼 처리에서 `persist(M.어떤규칙(state, …))`를 `runCommand(() => Have…Api.명령(…), { message })`로 바꿉니다. 클라이언트가 다음 상태를 계산하지 않고, `state`를 직접 고치지 않습니다. 방법과 `state`의 모양은 `have-chrome-extension/읽어주세요.md`의 "서버 연동"입니다. 로더를 고칠 때는 필드를 더하기만 합니다.
+4. **서버 전체를 띄우는 테스트(`@SpringBootTest`)에서 다른 서브시스템의 빈을 `@MockitoBean`으로 바꾸지 않습니다.** `have.support.DemoFlow`(test)로 시드 계정과 REST를 써서 원하는 상태를 만듭니다. 서비스 단위 테스트와 `@WebMvcTest`의 Mockito는 됩니다.
+5. **상태 변경은 `IWorkVersion.setWorkStatus`로만** 하고, 다른 서브시스템의 테이블은 직접 읽지 않고 인터페이스로 얻습니다(1단계 문서 4.8 · 5.3).
+6. **커밋하기 전에** `gradlew test`와 `node --test have-chrome-extension/tests/*.test.js have-server/src/test/js/*.test.js`가 모두 통과해야 합니다.
+7. **화면 확인은 사용자가 Chrome에서 합니다.** 화면을 고친 묶음은 서버를 백그라운드로 띄우고(`bootRun`은 끝나지 않는 명령) `node tools/demo-seed.mjs`로 시연 데이터를 만든 뒤, 그 묶음의 "화면 확인" 항목을 사용자에게 알려 주고 결과를 기다립니다. 확인하지 못한 것은 확인했다고 말하지 않습니다.
+8. **git**: 사용자가 화면 확인을 마친 뒤 `docs/phase2/진행기록.md`를 고치고 `main`에 커밋 · 푸시합니다. 메시지는 `묶음 N: …`. `git push --force`, `git reset --hard`, 기록을 지우는 명령은 쓰지 않습니다. 태그는 사용자가 말할 때만(가이드라인 결정 13). `.env` · `.have-data/` · 서명 키 · 업로드 파일 · `.claude/settings.local.json`은 커밋하지 않습니다.
+
+코드 주석과 설계 문서의 "담당 A ~ D", 항목 번호(A14 · B13 …)는 서브시스템과 일의 이름표로 남아 있습니다. 누가 하는지를 뜻하지 않습니다.
+
+### 1단계 규칙 (11/30 18시까지) — 끝남, 참고용
 
 자세한 내용은 가이드라인 8.6입니다. 사용자가 단계를 말하지 않았고 날짜가 11/30 18시 전이면 1단계로 보고, 확실하지 않으면 묻습니다.
 
@@ -101,11 +116,14 @@ Spring Boot 3 기준으로 쓰면 빌드가 깨집니다. 아래는 이 프로�
 
 | 하는 일 | 명령 |
 | --- | --- |
-| 테스트 | `gradlew.bat test` |
-| 서버 실행(DB 없이, 기본) | `gradlew.bat bootRun` |
+| 테스트 | `gradlew.bat test` (Claude Code의 Git Bash에서는 `./gradlew test`) |
+| 서버 실행(DB 없이, 기본) | `gradlew.bat bootRun` (끝나지 않는 명령이라 Claude Code는 백그라운드로 실행. `Started HaveServerApplication`이 나오면 뜬 것) |
 | 서버 실행(PostgreSQL) | `gradlew.bat bootRun --args="--spring.profiles.active=jdbc"` |
 | 확인 | 브라우저에서 `http://localhost:8080/api/health` |
-| 확장 프로그램 규칙 테스트 | `have-chrome-extension` 폴더에서 `node --test tests/model.test.js` |
+| 확장 프로그램 · 공개 검증 페이지 테스트 | 이 폴더에서 `node --test have-chrome-extension/tests/*.test.js have-server/src/test/js/*.test.js` (cmd에서는 파일 이름을 하나씩 적거나 Git Bash 사용) |
+| 시연 작업 만들기(서버가 떠 있을 때) | 이 폴더에서 `node tools/demo-seed.mjs` |
+
+**Windows에서 레포 경로에 한글이 있으면**(예: `바탕 화면\소프트웨어공학\팀플`) Gradle 테스트가 전부 `ClassNotFoundException`으로 실패합니다. 2단계는 레포를 한글이 없는 경로(`C:\Users\eman2\HAVE`)에 두고 진행합니다. 한글 경로에서 꼭 실행해야 하면 `subst H: "<레포 폴더>"`로 드라이브를 만들어 `H:\have-project\have-server`에서 실행합니다.
 
 확장 프로그램은 빌드가 없습니다. `chrome://extensions` → 개발자 모드 → "압축해제된 확장 프로그램을 로드합니다" → `have-chrome-extension` 폴더. 파일을 고친 뒤에는 그 페이지에서 새로 고침을 누릅니다.
 
@@ -121,11 +139,10 @@ Spring Boot 3 기준으로 쓰면 빌드가 깨집니다. 아래는 이 프로�
 
 ## 8. 끝내기 전에 확인
 
-- [ ] `gradlew.bat test` 전체 통과(서버를 고쳤을 때)
-- [ ] 1단계라면: 공용 파일과 다른 사람의 파일을 고치지 않았음, 다른 사람의 인터페이스를 main에서 구현하지 않았음, 막힌 곳은 `// TODO(통합)`과 `docs/phase1/<담당>.md`에 적었음
-- [ ] `node --test tests/model.test.js` 통과(`model.js` · `review-model.js` · `seed.js`를 고쳤을 때)
+- [ ] `gradlew.bat test`(Git Bash에서는 `./gradlew test`) 전체 통과
+- [ ] `node --test have-chrome-extension/tests/*.test.js have-server/src/test/js/*.test.js` 통과
+- [ ] 2단계: 그 묶음의 "화면 확인"을 사용자가 Chrome에서 했음, `docs/phase2/진행기록.md`를 고쳤음
 - [ ] 클래스 · 오퍼레이션 · 코드 값 이름이 설계서와 같음
-- [ ] 요청 · 응답이 `docs/api.md`와 같음. 다르게 해야 했다면 사용자에게 알림(1단계는 메모에 적고 `docs/api.md`는 그대로, 2단계는 `docs/api.md`를 함께 고침)
-- [ ] 설계서에 없는 것을 더했거나 다르게 했으면 기록(1단계는 `docs/phase1/<담당>.md`, 2단계는 `docs/design-changes.md`)
-- [ ] 다른 사람의 파일을 고쳤으면 사용자에게 무엇을 왜 고쳤는지 알림
+- [ ] 요청 · 응답이 `docs/api.md`와 같음. 다르게 해야 했다면 `docs/api.md`를 함께 고치고 사용자에게 알림
+- [ ] 설계서에 없는 것을 더했거나 다르게 했으면 `docs/design-changes.md`에 기록
 - [ ] 확인하지 못한 것이 있으면 숨기지 않고 무엇을 못 했는지 말함

@@ -5,7 +5,7 @@
 - 설계서에 없는 클래스 · 오퍼레이션 · 열 · 코드 값을 더하거나, 있는 것을 바꾸거나 빼면 **그 PR에서** 아래 표에 한 줄을 더합니다.
 - 유스케이스는 늘리지 않습니다(UC01~UC10). 새 오퍼레이션 이름은 `is` · `get` · `set` · `show` 규칙을 따릅니다(업무 동작은 동사).
 - "반영" 칸은 산출물을 실제로 고친 뒤 날짜로 바꿉니다.
-- **1단계(각자 작업, 11/30 18시까지)에는 이 파일을 고치지 않습니다.** 자기 `docs/phase1/<담당>.md`에 적으면 통합 때 팀장이 옮깁니다(같은 자리에 네 명이 행을 더하면 번호가 겹치기 때문입니다).
+- 1단계(11/30 18시까지)에는 각자 `docs/phase1/<담당>.md`에 적고 통합 때 팀장이 옮겼습니다(1.3). **2단계는 한 사람이 진행하므로 달라진 점이 생기면 그 커밋에서 바로 이 표에 더합니다(1.5).**
 
 ## 1. 기록
 
@@ -36,7 +36,7 @@
 
 ### 1.2 구현하면 더하게 될 것 (가이드라인 10.2)
 
-REST로 만들면 필요한데 v3 설계서에 없는 것입니다. 구현한 사람이 날짜를 적고 1.1로 옮깁니다(1단계에는 자기 메모에). 사용자 찾기(`getUsers`)와 토큰(`TokenService`)은 계약으로 먼저 넣어 1.1로 옮겼습니다.
+REST로 만들면 필요한데 v3 설계서에 없는 것입니다. 사용자 찾기(`getUsers`)와 토큰(`TokenService`)은 계약으로 먼저 넣어 1.1로 옮겼습니다. **21 ~ 26번은 1단계에 모두 구현됐습니다(11/30 통합).** 이력 진입점 `HistoryController`만 2단계(묶음 7)에 만듭니다.
 
 | 번호 | 무엇을 추가 | 이유 | 고쳐야 할 산출물 | 담당 |
 | --- | --- | --- | --- | --- |
@@ -46,6 +46,56 @@ REST로 만들면 필요한데 v3 설계서에 없는 것입니다. 구현한 �
 | 24 | `ICertificateAPI.getCertificate`에 승인 ID 조회 — `GET /api/certificates?approvalId=` | 승인 ID로 증명서를 찾는 조회 | 컴포넌트 표 | C |
 | 25 | 서명 작업자(Outbox 처리기) 클래스, 토큰 구현 · 인터셉터 클래스(계약은 1.1의 18번) | 순서 다이어그램에 "서명 작업자"로만 나옴 | 클래스 v3, 패키지 레벨 3 | C · D |
 | 26 | `INotification` 사용처에 05 Certificate 추가 | 발급 완료 알림(`CERTIFICATE_ISSUED`)을 05가 보냄 | 컴포넌트 표 | C · D |
+
+### 1.3 1단계 구현에서 더한 것 (11/30 통합, 각자의 `docs/phase1/<담당>.md`에서 옮김)
+
+| 번호 | 날짜 | 무엇을 추가 · 변경 | 이유 | 고쳐야 할 산출물 | 반영 |
+| --- | --- | --- | --- | --- | --- |
+| 27 | 11/30 | `WorkRepository.getByMember(userId, filter)` 대신 서비스가 `IAuthorization.getWorkIds`로 작업 ID를 얻고 `WorkRepository.getWorks(workIds)`로 읽음 (A) | 구성원 정보(`WORK_MEMBER`)는 01의 테이블이라 02의 Repository가 읽을 수 없음 | 클래스 v3 ⑯ WorkRepository | 미반영 |
+| 28 | 11/30 | `WorkRepository`의 업무 질의 14개(`getWork` · `getVersions` · `getLatestVersion` · `saveVersion` · `deleteVersion` · `getDisclosure` · `getTools` · `saveDisclosure` · `getContributions` · `getNextRecordId` · `saveContribution` · `getEvidences` · `saveEvidence` · `saveEvidenceLink`), `RevisionRepository`의 8개(`getRevision` · `getByReview` · `getByCase` · `getBySubmittedVersion` · `getDraftFiles` · `saveDraftFile` · `getFeedbackResponse` · `saveFeedbackResponse`) (A) | 설계서에는 `getByMember` · `getVersion`만 있고 RevisionRepository는 오퍼레이션이 없음 | 클래스 v3 ⑯ | 미반영 |
+| 29 | 11/30 | `StorageFileStore`가 외부 저장소(`IStorageAPI` · `bucket`) 대신 서버의 로컬 폴더(`have.file-store.path`)를 씀. 디스크에는 키의 구간마다 URL 인코딩한 이름으로 둠 (A) | 시연 환경에 외부 저장소가 없음. 한글 · 공백이 든 파일 이름이 운영체제마다 다르게 다뤄지지 않게 | 클래스 v3 ㉖, 배치 다이어그램 | 미반영 |
+| 30 | 11/30 | 파일 키: 결과물 `w{작업 ID}/v{버전 번호}/{원래 이름}`, 근거 파일 `w{작업 ID}/v{버전 번호}/evidence/{임의 값}/{원래 이름}` (A) | 열린 항목 3의 결정을 구체화. 파일을 먼저 저장하고 버전을 나중에 저장하므로 버전 ID 대신 버전 번호를 씀 | DB 문서 `file_uri` · `uri` 설명 | 미반영 |
+| 31 | 11/30 | 새 버전은 `DRAFT`로 저장한 뒤 `setWorkStatus`가 첫 상태로 옮김. `DRAFT → SUBMITTED`는 첫 버전이거나 직전 버전이 `APPROVED`일 때, `DRAFT → CHALLENGE_PENDING · REVIEW_PENDING`은 직전 버전이 `REVISION_REQUIRED`일 때(재제출)만. 이때 `StatusChange.isNewVersion()`이 참, `getFrom()`은 null (A) | `setWorkStatus(workId, status)`는 "작업의 현재 버전"을 바꾸므로 새 버전의 첫 상태를 같은 연산으로 표현하려면 새 버전이 먼저 있어야 함 | 상태 ①의 노트 | 미반영 |
+| 32 | 11/30 | `StatusChange`의 행위자(`actorId`)는 `IAuthorization.getCurrentUser()`로 얻음 (A) | `setWorkStatus`에 행위자 매개변수가 없음(인터페이스 고정) | 클래스 v3 WorkStatusSubject 설명 | 미반영 |
+| 33 | 11/30 | `VersionService.createVersion(ownerId, workId, fileName, file, request)`(파일 이름과 요청 본문 추가), `getVersionDetail(versionId)`, `getVersionFile(userId, versionId)` (A) | 파일 이름은 키에, 변경 사유와 AI 신고는 버전 행에 필요 | 클래스 v3 서비스 VersionService | 미반영 |
+| 34 | 11/30 | `EvidenceService.addEvidence`가 유형에 따라 `addWebSource`(WEB_SOURCE · REFERENCE · PROMPT_LOG) · `addSupportFile`(SUPPORT_FILE)로 나눔. 진입점은 `EvidenceController.addEvidence` 하나 (A) | 주소가 하나(`docs/api.md` 4.6) | 클래스 v3 EvidenceService · EvidenceController | 미반영 |
+| 35 | 11/30 | 02에서 새로 만든 오류 문장(`docs/phase1/A.md` "통합 때 알릴 점" 5번) (A) | `model.js`에 없던 서버 쪽 거절 | HCI 문구 목록 | 미반영 |
+| 36 | 11/30 | 과제 채점 기준(`challenge.rubric`) 문장 3종을 `GateStrategy`에 둠(0 · 1 · 2점 기준) (B) | 열이 NOT NULL인데 설계서 · 1.1.0에 채점 기준 문장이 없음 | HCI 문서(검토 화면), DB 문서 부록 | 미반영 |
+| 37 | 11/30 | `ReviewQuery`(03 서비스들이 함께 쓰는 조회 · 권한 확인 도우미) (B) | 응답 모양(2.3 · 2.4)과 403 확인을 한 곳에서 | 클래스 v3 아래 패널(03 Review), 패키지 레벨 3 | 미반영 |
+| 38 | 11/30 | 03의 요청 · 응답 객체 10개: `RiskForm` · `RiskInfo` · `ReviewRequestForm` · `ReviewRequestInfo` · `AnswerForm` · `ChallengeInfo` · `ReviewForm` · `AssignedRequest` · `StartReviewResult` · `UserRef` (B) | REST 본문 모양(`docs/api.md` 5절) | 패키지 레벨 3(값 객체를 그린다면) | 미반영 |
+| 39 | 11/30 | `GatePolicy`가 gate_policy 행(엔티티)과 전략 선택(Context)을 함께 맡음 (B) | 클래스 v3의 GatePolicy에 속성과 연산이 둘 다 있음 | 없음(설계와 같음, 확인용) | — |
+| 40 | 11/30 | `UserRepository`가 work_member도 다룸, `ReviewRepository`가 03 테이블 11개를 모두 다룸 (B) | `Repository` 주석의 하위 계약 7종 구성을 따름 | 없음 | — |
+| 41 | 11/30 | 03 · 01에서 새로 만든 오류 문장 11개(`docs/api.md` 1절 표에 옮김) (B) | 서버에서만 생기는 거절(1.1.0은 역할 전환 화면이라 문장이 없었음) | HCI 피드백 문서 | 미반영 |
+| 42 | 11/30 | `CertificateService.getCertificateByToken`(05 내부) (C) | 고정된 `ICertificateData`를 바꾸지 않고 06이 공유 토큰으로 증명서를 찾게 | 컴포넌트 표 | 미반영 |
+| 43 | 11/30 | 공개 검증 진입점은 공유 토큰으로만 식별(증명서 번호 조회 없음) (C) | `docs/api.md` 8.1의 입력이 토큰. UC08에는 증명서 번호도 나옴 → 11/30: 계약(8.1)대로 토큰만 지원하고 번호 조회는 만들지 않음 | UC08 명세 | 미반영 |
+| 44 | 11/30 | 서명 키 파일은 첫 발급 때 만듦 (C) | 경로를 쓸 수 없으면 서버 시작이 아니라 발급 처리에서 실패를 기록 | 서버 설정 설명 | — |
+| 45 | 11/30 | 공개 API는 메서드와 정확한 경로로 지정(`/api/public/` 아래 다른 주소에는 인증 적용) (D) | `docs/api.md`의 공개 범위에 맞춤 | 가이드라인 4.7의 `/api/public/**` 설명 | 미반영 |
+| 46 | 11/30 | 토큰 서명 키: `stub`은 실행할 때마다 임시 키, `jdbc`는 환경 변수로 받은 키 (D) | 개발용 기본 문자열이 서명 키로 쓰이는 일을 막음 | README 3.4, `.env.example` | 미반영 |
+| 47 | 11/30 | PostgreSQL 계정을 초기화용과 앱용으로 나눔. 앱 계정은 `audit_event`를 고치거나 지울 수 없음 (D) | 감사 이력의 변경을 DB 권한으로 막음 | README 3.4, DB 문서(권한) | 미반영 |
+
+### 1.4 2단계 기반 커밋 (11/30 밤, `phase2-base`)
+
+2단계에 필요한 계약을 먼저 정해 넣은 것입니다(`HAVE_2단계_개발_가이드라인.md` 1.7 · 4절).
+
+| 번호 | 날짜 | 무엇을 추가 · 변경 | 이유 | 고쳐야 할 산출물 | 반영 |
+| --- | --- | --- | --- | --- | --- |
+| 48 | 11/30 | `revision.version_id`(NOT NULL, UNIQUE, `work_version` 참조) 열과 `Revision.versionId`, `RevisionRepository.getByVersion(versionId)` | 수정 요청 · 반려를 받은 버전에서 수정 회차를 찾을 방법이 02 안에 없었음(REVISION → REVIEW → REVIEW_REQUEST는 03의 테이블). 열린 항목 14의 결정을 이것으로 바꿈 | DB 문서 6단계(REVISION), 클래스 v3 Revision | 미반영 |
+| 49 | 11/30 | `IReviewResult.getFeedbackItems(reviewId)`와 값 객체 `FeedbackPoint`(항목 ID · 대상 구간 · 내용) | 재제출(`isAllResolved`)이 보완 항목 목록을 03의 테이블을 읽지 않고 얻게 | 컴포넌트 표(IReviewResult), UC05 순서 다이어그램 | 미반영 |
+| 50 | 11/30 | `ConfirmedResult`에 `totalScore` · `maxScore` · `passScore` · `checkedCount` · `checklistCount`(없으면 null) | 승인 조건 문구에 실제 수치를 보여 주려고(C의 1단계 요청) | 클래스 v3(값 객체를 그린다면) | 미반영 |
+| 51 | 11/30 | `StatusChange.isResubmission()`은 재제출로 생긴 버전의 모든 전이에서 참(구현은 A14) | 알림 옵서버가 "근거를 바꾼 재제출의 답변 제출"을 `RESUBMITTED`로 알림 | 패턴 문서 7장(StatusChange) | 미반영 |
+| 52 | 11/30 | 주소의 숫자 자리에 글자가 오면 400(`ApiExceptionHandler`) | 500으로 나가고 있었음 | 없음(구현) | — |
+| 53 | 11/30 | 확장 프로그램을 서버 방식으로: API 모듈 6개(`scripts/api/*-api.js`)와 `HaveServerState`(서버 응답으로 1.1.0 모양의 `state`를 만듦), `reload` · `runCommand`. 로컬 저장과 "역할 시연" 선택 제거, 로그인 필수 | 화면을 그리는 코드를 그대로 두고 데이터만 서버 것으로 바꾸는 방식이 가장 덜 고침 | 패키지 다이어그램 레벨 3(확장 프로그램), 구조유형 3절 | 미반영 |
+| 54 | 11/30 | `HaveApi.request`의 `headers`(`Idempotency-Key`만) · `binary` 옵션 | 승인 · 반려 · 철회의 멱등 키, PDF 내려받기(D의 1단계 요청) | 가이드라인 6.2 | 11/30 |
+| 55 | 11/30 | 2단계의 진행 방식 변경: 네 명 분담 대신 팀장 혼자 `main`에서 유스케이스 순서의 묶음 단위로 구현. 이력 조회 진입점(`HistoryController` · `HistoryService`)은 07 Audit에 둠 | 남은 기간에 서버와 화면을 함께 만들어 바로 확인하는 편이 빠름. 이력 데이터와 해시 계산이 07의 것 | 없음(진행 방식). 클래스 v3 아래 패널 ⑤(HistoryController의 위치) | 미반영 |
+
+### 1.5 2단계 구현에서 더한 것 (묶음 1 ~ 10)
+
+묶음을 끝낼 때마다 여기에 더합니다.
+
+| 번호 | 날짜 | 무엇을 추가 · 변경 | 이유 | 고쳐야 할 산출물 | 반영 |
+| --- | --- | --- | --- | --- | --- |
+| 56 | 11/30 | (결정) 등록 마법사의 임시 저장은 서버가 아니라 브라우저(`chrome.storage.local`)에 둠. 파일은 저장하지 않음 — 구현은 묶음 1 | 서버에 초안 주소가 없고 유스케이스를 늘리지 않음 | HCI 문서(등록 화면의 임시 저장) | 미반영 |
+
 
 ## 2. 설계서에 답이 없던 것 (열린 항목) — 모두 결정
 
@@ -66,7 +116,7 @@ REST로 만들면 필요한데 v3 설계서에 없는 것입니다. 구현한 �
 | 11 | 공유 링크를 만든 시각. `SHARE_LINK`에 생성 시각 열이 없음 | 화면에 필요하면 이력(`SHARE_LINK_CREATED`)의 시각을 씀 | C |**11/28 결정** — 이대로 |
 | 12 | 반려로 열린 수정 회차의 보완 기한 | 기한 없음(`REVISION.due_date`가 NULL) | C · A |**11/28 결정** — 이대로 |
 | 13 | 반려로 열린 회차의 답변. 보완 항목이 없어 `FEEDBACK_RESPONSE`에 넣을 수 없음 | `REVISION.response`에 넣음 | A |**11/28 결정** — 이대로 |
-| 14 | `REVISION.base_version_id`. DB 문서 "수정본 재제출 때의 행"에는 나오지만 최종 스키마에 없음 | 최종 스키마를 따름. 수정 전 버전은 REVISION → REVIEW → REVIEW_REQUEST.version_id(반려면 APPROVAL_CASE.version_id)로 찾음 | A · B |**11/28 결정** — 이대로 |
+| 14 | `REVISION.base_version_id`. DB 문서 "수정본 재제출 때의 행"에는 나오지만 최종 스키마에 없음 | 최종 스키마를 따름. 수정 전 버전은 REVISION → REVIEW → REVIEW_REQUEST.version_id(반려면 APPROVAL_CASE.version_id)로 찾음 | A · B |**11/28 결정** → **11/30 변경**: `revision.version_id`를 더해 그 열로 찾음(1.4의 48번) |
 | 15 | 근거자료 등록. 컴포넌트 표는 `addEvidence` 하나, 클래스 v3은 `addWebSource` · `addSupportFile` 둘, DB는 유형 4종 | `addEvidence` 하나로 받고 유형으로 구분 | A |**11/28 결정** — 이대로 |
 | 16 | ApiClient의 위치. 구조유형 3절은 서비스 워커, 패키지 레벨 3은 "background · common-ui" | 측면 패널 페이지에서 직접 호출(파일 업로드 때문). 서비스 워커는 배지 갱신에만 같은 모듈 사용 | D |**11/28 결정** — 이대로 |
 | 17 | 공유 링크를 만들고 중지할 수 있는 사람 | 그 작업의 구성원 전원(UC07의 주 액터) | C |**11/28 결정** — 이대로 |

@@ -49,10 +49,11 @@ public class RevisionService {
         if (!REVISABLE.contains(version.getStatus())) {
             throw ApiException.conflict("검토 중이거나 승인 대기인 버전만 수정을 요청할 수 있어요.");
         }
-        if ((reviewId != null && revisions.getByReview(reviewId) != null) || (caseId != null && revisions.getByCase(caseId) != null)) {
+        if (revisions.getByVersion(versionId) != null || (reviewId != null && revisions.getByReview(reviewId) != null)
+                || (caseId != null && revisions.getByCase(caseId) != null)) {
             throw ApiException.conflict("이미 수정 회차가 열려 있어요.");
         }
-        Revision saved = revisions.save(new Revision(null, reviewId, caseId, null, RevisionState.OPEN, dueDate, "", ""));
+        Revision saved = revisions.save(new Revision(null, versionId, reviewId, caseId, null, RevisionState.OPEN, dueDate, "", ""));
         return saved.getRevisionId();
     }
 }

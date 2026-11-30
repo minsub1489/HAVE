@@ -1,0 +1,1092 @@
+{
+ "haneul@have.test": {
+  "user": {
+   "userId": 1,
+   "name": "김하늘",
+   "email": "haneul@have.test"
+  },
+  "calls": {
+   "GET /api/works": {
+    "status": 200,
+    "body": [
+     {
+      "workId": 7,
+      "title": "인공지능 윤리 에세이",
+      "owner": {
+       "userId": 1,
+       "name": "김하늘"
+      },
+      "myRoles": [
+       "AUTHOR"
+      ],
+      "latestVersion": {
+       "versionId": 7,
+       "versionNo": 1,
+       "status": "APPROVED",
+       "createdAt": "2026-11-30T06:57:57.835711Z"
+      },
+      "versions": [
+       {
+        "versionId": 7,
+        "versionNo": 1,
+        "status": "APPROVED"
+       }
+      ]
+     },
+     {
+      "workId": 5,
+      "title": "AI 사용 가이드라인 및 운영 정책",
+      "owner": {
+       "userId": 1,
+       "name": "김하늘"
+      },
+      "myRoles": [
+       "AUTHOR"
+      ],
+      "latestVersion": {
+       "versionId": 5,
+       "versionNo": 1,
+       "status": "IN_REVIEW",
+       "createdAt": "2026-11-30T06:57:57.550072Z"
+      },
+      "versions": [
+       {
+        "versionId": 5,
+        "versionNo": 1,
+        "status": "IN_REVIEW"
+       }
+      ]
+     }
+    ]
+   },
+   "GET /api/works/7": {
+    "status": 200,
+    "body": {
+     "workId": 7,
+     "title": "인공지능 윤리 에세이",
+     "owner": {
+      "userId": 1,
+      "name": "김하늘"
+     },
+     "myRoles": [
+      "AUTHOR"
+     ],
+     "reviewer": {
+      "userId": 2,
+      "name": "김지은"
+     },
+     "approver": {
+      "userId": 4,
+      "name": "박서연"
+     },
+     "aiDisclosureDraft": null,
+     "versions": [
+      {
+       "versionId": 7,
+       "workId": 7,
+       "versionNo": 1,
+       "status": "APPROVED",
+       "fileName": "인공지능_윤리_에세이_v1.pdf",
+       "fileHash": "bb92d22a61b20fc84e686aa4d7984091cc47bc7d49146e288d4bf829d22cb2ee",
+       "changeReason": null,
+       "createdAt": "2026-11-30T06:57:57.835711Z",
+       "revision": 6,
+       "aiDisclosure": {
+        "noAiUsed": false,
+        "usageScope": "목차와 초안 작성, 문장 교정에 사용했어요.",
+        "tools": [
+         {
+          "toolSeq": 1,
+          "toolName": "ChatGPT",
+          "modelName": "ChatGPT",
+          "usageMethod": "초안 작성, 교정·번역",
+          "contribution": ""
+         }
+        ]
+       },
+       "contributions": [
+        {
+         "recordId": 1,
+         "stage": "DRAFT",
+         "actorType": "AI",
+         "note": "목차와 1차 초안을 생성했어요.",
+         "createdAt": "2026-11-30T06:57:57.843821Z"
+        },
+        {
+         "recordId": 2,
+         "stage": "REVISION",
+         "actorType": "HUMAN",
+         "note": "근거를 확인하고 문장을 직접 고쳤어요.",
+         "createdAt": "2026-11-30T06:57:57.884309Z"
+        }
+       ],
+       "evidences": [
+        {
+         "evidenceId": 7,
+         "type": "WEB_SOURCE",
+         "title": "Chrome 확장 프로그램 공식 문서",
+         "uri": "https://developer.chrome.com/docs/extensions",
+         "fileHash": null
+        }
+       ],
+       "revisionRound": null
+      }
+     ]
+    }
+   },
+   "GET /api/works/5": {
+    "status": 200,
+    "body": {
+     "workId": 5,
+     "title": "AI 사용 가이드라인 및 운영 정책",
+     "owner": {
+      "userId": 1,
+      "name": "김하늘"
+     },
+     "myRoles": [
+      "AUTHOR"
+     ],
+     "reviewer": {
+      "userId": 2,
+      "name": "김지은"
+     },
+     "approver": {
+      "userId": 4,
+      "name": "박서연"
+     },
+     "aiDisclosureDraft": null,
+     "versions": [
+      {
+       "versionId": 5,
+       "workId": 5,
+       "versionNo": 1,
+       "status": "IN_REVIEW",
+       "fileName": "AI_사용_가이드라인_및_운영_정책_v1.pdf",
+       "fileHash": "018e07b7a778924baf92f66f9474296f077ca5759e85febadd781ccb6d0309aa",
+       "changeReason": null,
+       "createdAt": "2026-11-30T06:57:57.550072Z",
+       "revision": 4,
+       "aiDisclosure": {
+        "noAiUsed": false,
+        "usageScope": "목차와 초안 작성, 문장 교정에 사용했어요.",
+        "tools": [
+         {
+          "toolSeq": 1,
+          "toolName": "ChatGPT",
+          "modelName": "ChatGPT",
+          "usageMethod": "초안 작성, 교정·번역",
+          "contribution": ""
+         }
+        ]
+       },
+       "contributions": [
+        {
+         "recordId": 1,
+         "stage": "DRAFT",
+         "actorType": "AI",
+         "note": "목차와 1차 초안을 생성했어요.",
+         "createdAt": "2026-11-30T06:57:57.553709Z"
+        },
+        {
+         "recordId": 2,
+         "stage": "REVISION",
+         "actorType": "HUMAN",
+         "note": "근거를 확인하고 문장을 직접 고쳤어요.",
+         "createdAt": "2026-11-30T06:57:57.556677Z"
+        }
+       ],
+       "evidences": [
+        {
+         "evidenceId": 5,
+         "type": "WEB_SOURCE",
+         "title": "Chrome 확장 프로그램 공식 문서",
+         "uri": "https://developer.chrome.com/docs/extensions",
+         "fileHash": null
+        }
+       ],
+       "revisionRound": null
+      }
+     ]
+    }
+   },
+   "GET /api/versions/5/review-request": {
+    "status": 200,
+    "body": {
+     "requestId": 4,
+     "workId": 5,
+     "versionId": 5,
+     "versionNo": 1,
+     "state": "IN_REVIEW",
+     "reviewer": {
+      "userId": 2,
+      "name": "김지은"
+     },
+     "approver": {
+      "userId": 4,
+      "name": "박서연"
+     },
+     "message": "3장 근거를 중심으로 봐 주세요.",
+     "dueDate": "2026-12-03",
+     "requestedAt": "2026-11-30T06:57:57.572668160Z",
+     "risk": {
+      "aiUsageScore": 2,
+      "assessmentSeq": 1,
+      "evidenceGapScore": 1,
+      "gate": {
+       "strategy": "MediumRiskGate",
+       "kinds": [
+        "TEACH_BACK",
+        "WHAT_IF"
+       ],
+       "maxScore": 4,
+       "minScore": 3
+      },
+      "importanceScore": 2,
+      "level": "MEDIUM",
+      "pastFailureScore": 0,
+      "policyVersion": "GP-2026-1",
+      "rationale": "핵심 장의 초안을 AI가 작성했고, 팀 제출 문서라 중요도가 높아요.",
+      "total": 5
+     },
+     "review": {
+      "reviewId": 2,
+      "state": "IN_PROGRESS",
+      "memo": "",
+      "reviewDigest": null,
+      "checks": [
+       {
+        "itemId": 1,
+        "criterion": "등록된 버전의 파일을 직접 열어 확인했어요",
+        "required": true,
+        "checked": false
+       },
+       {
+        "itemId": 2,
+        "criterion": "AI 사용 신고 범위와 결과물 내용을 대조했어요",
+        "required": true,
+        "checked": false
+       },
+       {
+        "itemId": 3,
+        "criterion": "근거자료(출처·기록)를 확인했어요",
+        "required": true,
+        "checked": false
+       },
+       {
+        "itemId": 4,
+        "criterion": "이해 확인 답변이 결과물 내용과 맞는지 확인했어요",
+        "required": true,
+        "checked": false
+       }
+      ],
+      "feedback": null
+     }
+    }
+   },
+   "GET /api/review-requests/4/challenges": {
+    "status": 200,
+    "body": [
+     {
+      "challengeId": 7,
+      "kind": "TEACH_BACK",
+      "prompt": "이 결과물의 핵심 주장과 근거를, 결과물을 보지 않은 팀원에게 설명하듯 적어 주세요.",
+      "rubric": null,
+      "response": {
+       "responseId": 5,
+       "answer": "버전 ID는 승인 대상을 식별하고, SHA-256은 파일 바이트가 같은지 비교해요. 그래서 승인은 그 버전의 파일에만 연결돼요.",
+       "confidence": "HIGH",
+       "submittedAt": "2026-11-30T06:57:57.582932363Z"
+      },
+      "evaluation": null,
+      "reference": null
+     },
+     {
+      "challengeId": 8,
+      "kind": "WHAT_IF",
+      "prompt": "핵심 가정이나 입력 조건 하나가 달라진다면 결론이 어떻게 바뀌는지 설명해 주세요.",
+      "rubric": null,
+      "response": {
+       "responseId": 6,
+       "answer": "버전 ID는 승인 대상을 식별하고, SHA-256은 파일 바이트가 같은지 비교해요. 그래서 승인은 그 버전의 파일에만 연결돼요.",
+       "confidence": "HIGH",
+       "submittedAt": "2026-11-30T06:57:57.582932363Z"
+      },
+      "evaluation": null,
+      "reference": null
+     }
+    ]
+   },
+   "GET /api/versions/7/review-request": {
+    "status": 200,
+    "body": {
+     "requestId": 6,
+     "workId": 7,
+     "versionId": 7,
+     "versionNo": 1,
+     "state": "CLOSED",
+     "reviewer": {
+      "userId": 2,
+      "name": "김지은"
+     },
+     "approver": {
+      "userId": 4,
+      "name": "박서연"
+     },
+     "message": "3장 근거를 중심으로 봐 주세요.",
+     "dueDate": "2026-12-03",
+     "requestedAt": "2026-11-30T06:57:57.896911741Z",
+     "risk": {
+      "aiUsageScore": 2,
+      "assessmentSeq": 1,
+      "evidenceGapScore": 1,
+      "gate": {
+       "strategy": "MediumRiskGate",
+       "kinds": [
+        "TEACH_BACK",
+        "WHAT_IF"
+       ],
+       "maxScore": 4,
+       "minScore": 3
+      },
+      "importanceScore": 2,
+      "level": "MEDIUM",
+      "pastFailureScore": 0,
+      "policyVersion": "GP-2026-1",
+      "rationale": "핵심 장의 초안을 AI가 작성했고, 팀 제출 문서라 중요도가 높아요.",
+      "total": 5
+     },
+     "review": {
+      "reviewId": 4,
+      "state": "COMPLETED",
+      "memo": "신고 범위와 본문이 일치하고 인용 출처를 확인했어요.",
+      "reviewDigest": "8aee71bef13893a9578aaef2fe4e4cc6290038f2634657896a839532dcbe8f8d",
+      "checks": [
+       {
+        "itemId": 1,
+        "criterion": "등록된 버전의 파일을 직접 열어 확인했어요",
+        "required": true,
+        "checked": true
+       },
+       {
+        "itemId": 2,
+        "criterion": "AI 사용 신고 범위와 결과물 내용을 대조했어요",
+        "required": true,
+        "checked": true
+       },
+       {
+        "itemId": 3,
+        "criterion": "근거자료(출처·기록)를 확인했어요",
+        "required": true,
+        "checked": true
+       },
+       {
+        "itemId": 4,
+        "criterion": "이해 확인 답변이 결과물 내용과 맞는지 확인했어요",
+        "required": true,
+        "checked": true
+       }
+      ],
+      "feedback": {
+       "decision": "PASS",
+       "evaluationSummary": "4/4점 · 치명 오류 없음",
+       "comment": "신고 범위와 본문이 일치하고 인용 출처를 확인했어요.",
+       "items": []
+      }
+     }
+    }
+   },
+   "GET /api/review-requests/6/challenges": {
+    "status": 200,
+    "body": [
+     {
+      "challengeId": 11,
+      "kind": "TEACH_BACK",
+      "prompt": "이 결과물의 핵심 주장과 근거를, 결과물을 보지 않은 팀원에게 설명하듯 적어 주세요.",
+      "rubric": null,
+      "response": {
+       "responseId": 9,
+       "answer": "버전 ID는 승인 대상을 식별하고, SHA-256은 파일 바이트가 같은지 비교해요. 그래서 승인은 그 버전의 파일에만 연결돼요.",
+       "confidence": "HIGH",
+       "submittedAt": "2026-11-30T06:57:57.906788868Z"
+      },
+      "evaluation": {
+       "score": 2,
+       "reason": "핵심 주장과 근거를 정확히 설명했어요.",
+       "critical": false
+      },
+      "reference": null
+     },
+     {
+      "challengeId": 12,
+      "kind": "WHAT_IF",
+      "prompt": "핵심 가정이나 입력 조건 하나가 달라진다면 결론이 어떻게 바뀌는지 설명해 주세요.",
+      "rubric": null,
+      "response": {
+       "responseId": 10,
+       "answer": "버전 ID는 승인 대상을 식별하고, SHA-256은 파일 바이트가 같은지 비교해요. 그래서 승인은 그 버전의 파일에만 연결돼요.",
+       "confidence": "HIGH",
+       "submittedAt": "2026-11-30T06:57:57.906788868Z"
+      },
+      "evaluation": {
+       "score": 2,
+       "reason": "핵심 주장과 근거를 정확히 설명했어요.",
+       "critical": false
+      },
+      "reference": null
+     }
+    ]
+   },
+   "GET /api/versions/7/approval-case": {
+    "status": 200,
+    "body": {
+     "caseId": 2,
+     "workId": 7,
+     "versionId": 7,
+     "versionNo": 1,
+     "reviewId": 4,
+     "state": "APPROVED",
+     "rejectionReason": null,
+     "decidedAt": "2026-11-30T06:57:58.028775Z",
+     "revision": 6,
+     "conditions": [],
+     "approval": {
+      "approvalId": 2,
+      "approver": {
+       "userId": 4,
+       "name": "박서연"
+      },
+      "approvedAt": "2026-11-30T06:57:58.028775Z",
+      "effect": "VALID",
+      "revocation": null
+     },
+     "certificateId": 2
+    }
+   },
+   "GET /api/certificates?approvalId=2": {
+    "status": 200,
+    "body": {
+     "certificateId": 2,
+     "approvalId": 2,
+     "workId": 7,
+     "versionId": 7,
+     "versionNo": 1,
+     "title": "인공지능 윤리 에세이",
+     "fileName": "인공지능_윤리_에세이_v1.pdf",
+     "fileHash": "bb92d22a61b20fc84e686aa4d7984091cc47bc7d49146e288d4bf829d22cb2ee",
+     "signingState": "READY",
+     "serial": "HAVE-2611-4EBB7C",
+     "keyId": "ed25519-d13278a8bdbdc1857bde0d1031bacf60",
+     "issuedAt": "2026-11-30T06:57:58.361989Z",
+     "payloadHash": "4ebb7c13bb8253bc9f1ff2d6f0fb7e8b3786df88f18a98f97452f4d9eae998de",
+     "approver": {
+      "userId": 4,
+      "name": "박서연"
+     },
+     "approvedAt": "2026-11-30T06:57:58.028775Z",
+     "reviewer": {
+      "userId": 2,
+      "name": "김지은"
+     },
+     "effect": "VALID",
+     "latestVersionNo": 1,
+     "isLatest": true,
+     "revocation": null,
+     "retryCount": 0,
+     "shareLinks": [
+      {
+       "linkId": 2,
+       "state": "ACTIVE",
+       "expiresAt": null,
+       "disabledAt": null
+      }
+     ]
+    }
+   },
+   "GET /api/notifications": {
+    "status": 200,
+    "body": [
+     {
+      "createdAt": "2026-11-30T06:57:58.362344Z",
+      "notificationId": 23,
+      "readAt": null,
+      "type": "CERTIFICATE_ISSUED",
+      "versionId": 7
+     },
+     {
+      "createdAt": "2026-11-30T06:57:58.029338Z",
+      "notificationId": 21,
+      "readAt": null,
+      "type": "APPROVED",
+      "versionId": 7
+     },
+     {
+      "createdAt": "2026-11-30T06:57:57.919997Z",
+      "notificationId": 20,
+      "readAt": null,
+      "type": "REVIEW_PASSED",
+      "versionId": 7
+     },
+     {
+      "createdAt": "2026-11-30T06:57:57.820271Z",
+      "notificationId": 16,
+      "readAt": null,
+      "type": "REVIEW_PASSED",
+      "versionId": 6
+     },
+     {
+      "createdAt": "2026-11-30T06:54:12.291043Z",
+      "notificationId": 7,
+      "readAt": null,
+      "type": "CERTIFICATE_ISSUED",
+      "versionId": 1
+     },
+     {
+      "createdAt": "2026-11-30T06:54:10.298295Z",
+      "notificationId": 5,
+      "readAt": null,
+      "type": "APPROVED",
+      "versionId": 1
+     },
+     {
+      "createdAt": "2026-11-30T06:54:10.256020Z",
+      "notificationId": 4,
+      "readAt": null,
+      "type": "REVIEW_PASSED",
+      "versionId": 1
+     }
+    ]
+   }
+  }
+ },
+ "seoyeon@have.test": {
+  "user": {
+   "userId": 4,
+   "name": "박서연",
+   "email": "seoyeon@have.test"
+  },
+  "calls": {
+   "GET /api/works": {
+    "status": 200,
+    "body": [
+     {
+      "workId": 7,
+      "title": "인공지능 윤리 에세이",
+      "owner": {
+       "userId": 1,
+       "name": "김하늘"
+      },
+      "myRoles": [
+       "APPROVER"
+      ],
+      "latestVersion": {
+       "versionId": 7,
+       "versionNo": 1,
+       "status": "APPROVED",
+       "createdAt": "2026-11-30T06:57:57.835711Z"
+      },
+      "versions": [
+       {
+        "versionId": 7,
+        "versionNo": 1,
+        "status": "APPROVED"
+       }
+      ]
+     },
+     {
+      "workId": 5,
+      "title": "AI 사용 가이드라인 및 운영 정책",
+      "owner": {
+       "userId": 1,
+       "name": "김하늘"
+      },
+      "myRoles": [
+       "APPROVER"
+      ],
+      "latestVersion": {
+       "versionId": 5,
+       "versionNo": 1,
+       "status": "IN_REVIEW",
+       "createdAt": "2026-11-30T06:57:57.550072Z"
+      },
+      "versions": [
+       {
+        "versionId": 5,
+        "versionNo": 1,
+        "status": "IN_REVIEW"
+       }
+      ]
+     }
+    ]
+   },
+   "GET /api/works/5": {
+    "status": 200,
+    "body": {
+     "workId": 5,
+     "title": "AI 사용 가이드라인 및 운영 정책",
+     "owner": {
+      "userId": 1,
+      "name": "김하늘"
+     },
+     "myRoles": [
+      "APPROVER"
+     ],
+     "reviewer": {
+      "userId": 2,
+      "name": "김지은"
+     },
+     "approver": {
+      "userId": 4,
+      "name": "박서연"
+     },
+     "aiDisclosureDraft": null,
+     "versions": [
+      {
+       "versionId": 5,
+       "workId": 5,
+       "versionNo": 1,
+       "status": "IN_REVIEW",
+       "fileName": "AI_사용_가이드라인_및_운영_정책_v1.pdf",
+       "fileHash": "018e07b7a778924baf92f66f9474296f077ca5759e85febadd781ccb6d0309aa",
+       "changeReason": null,
+       "createdAt": "2026-11-30T06:57:57.550072Z",
+       "revision": 4,
+       "aiDisclosure": {
+        "noAiUsed": false,
+        "usageScope": "목차와 초안 작성, 문장 교정에 사용했어요.",
+        "tools": [
+         {
+          "toolSeq": 1,
+          "toolName": "ChatGPT",
+          "modelName": "ChatGPT",
+          "usageMethod": "초안 작성, 교정·번역",
+          "contribution": ""
+         }
+        ]
+       },
+       "contributions": [
+        {
+         "recordId": 1,
+         "stage": "DRAFT",
+         "actorType": "AI",
+         "note": "목차와 1차 초안을 생성했어요.",
+         "createdAt": "2026-11-30T06:57:57.553709Z"
+        },
+        {
+         "recordId": 2,
+         "stage": "REVISION",
+         "actorType": "HUMAN",
+         "note": "근거를 확인하고 문장을 직접 고쳤어요.",
+         "createdAt": "2026-11-30T06:57:57.556677Z"
+        }
+       ],
+       "evidences": [
+        {
+         "evidenceId": 5,
+         "type": "WEB_SOURCE",
+         "title": "Chrome 확장 프로그램 공식 문서",
+         "uri": "https://developer.chrome.com/docs/extensions",
+         "fileHash": null
+        }
+       ],
+       "revisionRound": null
+      }
+     ]
+    }
+   },
+   "GET /api/works/7": {
+    "status": 200,
+    "body": {
+     "workId": 7,
+     "title": "인공지능 윤리 에세이",
+     "owner": {
+      "userId": 1,
+      "name": "김하늘"
+     },
+     "myRoles": [
+      "APPROVER"
+     ],
+     "reviewer": {
+      "userId": 2,
+      "name": "김지은"
+     },
+     "approver": {
+      "userId": 4,
+      "name": "박서연"
+     },
+     "aiDisclosureDraft": null,
+     "versions": [
+      {
+       "versionId": 7,
+       "workId": 7,
+       "versionNo": 1,
+       "status": "APPROVED",
+       "fileName": "인공지능_윤리_에세이_v1.pdf",
+       "fileHash": "bb92d22a61b20fc84e686aa4d7984091cc47bc7d49146e288d4bf829d22cb2ee",
+       "changeReason": null,
+       "createdAt": "2026-11-30T06:57:57.835711Z",
+       "revision": 6,
+       "aiDisclosure": {
+        "noAiUsed": false,
+        "usageScope": "목차와 초안 작성, 문장 교정에 사용했어요.",
+        "tools": [
+         {
+          "toolSeq": 1,
+          "toolName": "ChatGPT",
+          "modelName": "ChatGPT",
+          "usageMethod": "초안 작성, 교정·번역",
+          "contribution": ""
+         }
+        ]
+       },
+       "contributions": [
+        {
+         "recordId": 1,
+         "stage": "DRAFT",
+         "actorType": "AI",
+         "note": "목차와 1차 초안을 생성했어요.",
+         "createdAt": "2026-11-30T06:57:57.843821Z"
+        },
+        {
+         "recordId": 2,
+         "stage": "REVISION",
+         "actorType": "HUMAN",
+         "note": "근거를 확인하고 문장을 직접 고쳤어요.",
+         "createdAt": "2026-11-30T06:57:57.884309Z"
+        }
+       ],
+       "evidences": [
+        {
+         "evidenceId": 7,
+         "type": "WEB_SOURCE",
+         "title": "Chrome 확장 프로그램 공식 문서",
+         "uri": "https://developer.chrome.com/docs/extensions",
+         "fileHash": null
+        }
+       ],
+       "revisionRound": null
+      }
+     ]
+    }
+   },
+   "GET /api/versions/7/review-request": {
+    "status": 200,
+    "body": {
+     "requestId": 6,
+     "workId": 7,
+     "versionId": 7,
+     "versionNo": 1,
+     "state": "CLOSED",
+     "reviewer": {
+      "userId": 2,
+      "name": "김지은"
+     },
+     "approver": {
+      "userId": 4,
+      "name": "박서연"
+     },
+     "message": "3장 근거를 중심으로 봐 주세요.",
+     "dueDate": "2026-12-03",
+     "requestedAt": "2026-11-30T06:57:57.896911741Z",
+     "risk": {
+      "aiUsageScore": 2,
+      "assessmentSeq": 1,
+      "evidenceGapScore": 1,
+      "gate": {
+       "strategy": "MediumRiskGate",
+       "kinds": [
+        "TEACH_BACK",
+        "WHAT_IF"
+       ],
+       "maxScore": 4,
+       "minScore": 3
+      },
+      "importanceScore": 2,
+      "level": "MEDIUM",
+      "pastFailureScore": 0,
+      "policyVersion": "GP-2026-1",
+      "rationale": "핵심 장의 초안을 AI가 작성했고, 팀 제출 문서라 중요도가 높아요.",
+      "total": 5
+     },
+     "review": {
+      "reviewId": 4,
+      "state": "COMPLETED",
+      "memo": "신고 범위와 본문이 일치하고 인용 출처를 확인했어요.",
+      "reviewDigest": "8aee71bef13893a9578aaef2fe4e4cc6290038f2634657896a839532dcbe8f8d",
+      "checks": [
+       {
+        "itemId": 1,
+        "criterion": "등록된 버전의 파일을 직접 열어 확인했어요",
+        "required": true,
+        "checked": true
+       },
+       {
+        "itemId": 2,
+        "criterion": "AI 사용 신고 범위와 결과물 내용을 대조했어요",
+        "required": true,
+        "checked": true
+       },
+       {
+        "itemId": 3,
+        "criterion": "근거자료(출처·기록)를 확인했어요",
+        "required": true,
+        "checked": true
+       },
+       {
+        "itemId": 4,
+        "criterion": "이해 확인 답변이 결과물 내용과 맞는지 확인했어요",
+        "required": true,
+        "checked": true
+       }
+      ],
+      "feedback": {
+       "decision": "PASS",
+       "evaluationSummary": "4/4점 · 치명 오류 없음",
+       "comment": "신고 범위와 본문이 일치하고 인용 출처를 확인했어요.",
+       "items": []
+      }
+     }
+    }
+   },
+   "GET /api/versions/5/review-request": {
+    "status": 200,
+    "body": {
+     "requestId": 4,
+     "workId": 5,
+     "versionId": 5,
+     "versionNo": 1,
+     "state": "IN_REVIEW",
+     "reviewer": {
+      "userId": 2,
+      "name": "김지은"
+     },
+     "approver": {
+      "userId": 4,
+      "name": "박서연"
+     },
+     "message": "3장 근거를 중심으로 봐 주세요.",
+     "dueDate": "2026-12-03",
+     "requestedAt": "2026-11-30T06:57:57.572668160Z",
+     "risk": {
+      "aiUsageScore": 2,
+      "assessmentSeq": 1,
+      "evidenceGapScore": 1,
+      "gate": {
+       "strategy": "MediumRiskGate",
+       "kinds": [
+        "TEACH_BACK",
+        "WHAT_IF"
+       ],
+       "maxScore": 4,
+       "minScore": 3
+      },
+      "importanceScore": 2,
+      "level": "MEDIUM",
+      "pastFailureScore": 0,
+      "policyVersion": "GP-2026-1",
+      "rationale": "핵심 장의 초안을 AI가 작성했고, 팀 제출 문서라 중요도가 높아요.",
+      "total": 5
+     },
+     "review": {
+      "reviewId": 2,
+      "state": "IN_PROGRESS",
+      "memo": "",
+      "reviewDigest": null,
+      "checks": [
+       {
+        "itemId": 1,
+        "criterion": "등록된 버전의 파일을 직접 열어 확인했어요",
+        "required": true,
+        "checked": false
+       },
+       {
+        "itemId": 2,
+        "criterion": "AI 사용 신고 범위와 결과물 내용을 대조했어요",
+        "required": true,
+        "checked": false
+       },
+       {
+        "itemId": 3,
+        "criterion": "근거자료(출처·기록)를 확인했어요",
+        "required": true,
+        "checked": false
+       },
+       {
+        "itemId": 4,
+        "criterion": "이해 확인 답변이 결과물 내용과 맞는지 확인했어요",
+        "required": true,
+        "checked": false
+       }
+      ],
+      "feedback": null
+     }
+    }
+   },
+   "GET /api/review-requests/6/challenges": {
+    "status": 200,
+    "body": [
+     {
+      "challengeId": 11,
+      "kind": "TEACH_BACK",
+      "prompt": "이 결과물의 핵심 주장과 근거를, 결과물을 보지 않은 팀원에게 설명하듯 적어 주세요.",
+      "rubric": null,
+      "response": {
+       "responseId": 9,
+       "answer": "버전 ID는 승인 대상을 식별하고, SHA-256은 파일 바이트가 같은지 비교해요. 그래서 승인은 그 버전의 파일에만 연결돼요.",
+       "confidence": "HIGH",
+       "submittedAt": "2026-11-30T06:57:57.906788868Z"
+      },
+      "evaluation": {
+       "score": 2,
+       "reason": "핵심 주장과 근거를 정확히 설명했어요.",
+       "critical": false
+      },
+      "reference": null
+     },
+     {
+      "challengeId": 12,
+      "kind": "WHAT_IF",
+      "prompt": "핵심 가정이나 입력 조건 하나가 달라진다면 결론이 어떻게 바뀌는지 설명해 주세요.",
+      "rubric": null,
+      "response": {
+       "responseId": 10,
+       "answer": "버전 ID는 승인 대상을 식별하고, SHA-256은 파일 바이트가 같은지 비교해요. 그래서 승인은 그 버전의 파일에만 연결돼요.",
+       "confidence": "HIGH",
+       "submittedAt": "2026-11-30T06:57:57.906788868Z"
+      },
+      "evaluation": {
+       "score": 2,
+       "reason": "핵심 주장과 근거를 정확히 설명했어요.",
+       "critical": false
+      },
+      "reference": null
+     }
+    ]
+   },
+   "GET /api/review-requests/4/challenges": {
+    "status": 200,
+    "body": [
+     {
+      "challengeId": 7,
+      "kind": "TEACH_BACK",
+      "prompt": "이 결과물의 핵심 주장과 근거를, 결과물을 보지 않은 팀원에게 설명하듯 적어 주세요.",
+      "rubric": null,
+      "response": {
+       "responseId": 5,
+       "answer": "버전 ID는 승인 대상을 식별하고, SHA-256은 파일 바이트가 같은지 비교해요. 그래서 승인은 그 버전의 파일에만 연결돼요.",
+       "confidence": "HIGH",
+       "submittedAt": "2026-11-30T06:57:57.582932363Z"
+      },
+      "evaluation": null,
+      "reference": null
+     },
+     {
+      "challengeId": 8,
+      "kind": "WHAT_IF",
+      "prompt": "핵심 가정이나 입력 조건 하나가 달라진다면 결론이 어떻게 바뀌는지 설명해 주세요.",
+      "rubric": null,
+      "response": {
+       "responseId": 6,
+       "answer": "버전 ID는 승인 대상을 식별하고, SHA-256은 파일 바이트가 같은지 비교해요. 그래서 승인은 그 버전의 파일에만 연결돼요.",
+       "confidence": "HIGH",
+       "submittedAt": "2026-11-30T06:57:57.582932363Z"
+      },
+      "evaluation": null,
+      "reference": null
+     }
+    ]
+   },
+   "GET /api/versions/7/approval-case": {
+    "status": 200,
+    "body": {
+     "caseId": 2,
+     "workId": 7,
+     "versionId": 7,
+     "versionNo": 1,
+     "reviewId": 4,
+     "state": "APPROVED",
+     "rejectionReason": null,
+     "decidedAt": "2026-11-30T06:57:58.028775Z",
+     "revision": 6,
+     "conditions": [],
+     "approval": {
+      "approvalId": 2,
+      "approver": {
+       "userId": 4,
+       "name": "박서연"
+      },
+      "approvedAt": "2026-11-30T06:57:58.028775Z",
+      "effect": "VALID",
+      "revocation": null
+     },
+     "certificateId": 2
+    }
+   },
+   "GET /api/certificates?approvalId=2": {
+    "status": 200,
+    "body": {
+     "certificateId": 2,
+     "approvalId": 2,
+     "workId": 7,
+     "versionId": 7,
+     "versionNo": 1,
+     "title": "인공지능 윤리 에세이",
+     "fileName": "인공지능_윤리_에세이_v1.pdf",
+     "fileHash": "bb92d22a61b20fc84e686aa4d7984091cc47bc7d49146e288d4bf829d22cb2ee",
+     "signingState": "READY",
+     "serial": "HAVE-2611-4EBB7C",
+     "keyId": "ed25519-d13278a8bdbdc1857bde0d1031bacf60",
+     "issuedAt": "2026-11-30T06:57:58.361989Z",
+     "payloadHash": "4ebb7c13bb8253bc9f1ff2d6f0fb7e8b3786df88f18a98f97452f4d9eae998de",
+     "approver": {
+      "userId": 4,
+      "name": "박서연"
+     },
+     "approvedAt": "2026-11-30T06:57:58.028775Z",
+     "reviewer": {
+      "userId": 2,
+      "name": "김지은"
+     },
+     "effect": "VALID",
+     "latestVersionNo": 1,
+     "isLatest": true,
+     "revocation": null,
+     "retryCount": 0,
+     "shareLinks": [
+      {
+       "linkId": 2,
+       "state": "ACTIVE",
+       "expiresAt": null,
+       "disabledAt": null
+      }
+     ]
+    }
+   },
+   "GET /api/notifications": {
+    "status": 200,
+    "body": [
+     {
+      "createdAt": "2026-11-30T06:57:57.919810Z",
+      "notificationId": 19,
+      "readAt": null,
+      "type": "REVIEW_PASSED",
+      "versionId": 7
+     },
+     {
+      "createdAt": "2026-11-30T06:57:57.819964Z",
+      "notificationId": 15,
+      "readAt": null,
+      "type": "REVIEW_PASSED",
+      "versionId": 6
+     },
+     {
+      "createdAt": "2026-11-30T06:54:10.255748Z",
+      "notificationId": 3,
+      "readAt": null,
+      "type": "REVIEW_PASSED",
+      "versionId": 1
+     }
+    ]
+   }
+  }
+ }
+}

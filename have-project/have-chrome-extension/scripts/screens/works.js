@@ -5,9 +5,9 @@
 
 function showWorkList() {
   const attentionOnly = route === '#attention';
-  const counts = { all: state.works.length, attention: M.getWorks(state, '', 'attention').length, ongoing: M.getWorks(state, '', 'ongoing').length, approved: M.getWorks(state, '', 'approved').length };
+  const counts = { all: getMyState().works.length, attention: M.getWorks(getMyState(), '', 'attention').length, ongoing: M.getWorks(getMyState(), '', 'ongoing').length, approved: M.getWorks(getMyState(), '', 'approved').length };
   const metrics = [['전체 작업', counts.all, 'file', '버전별 기록을 한곳에서'], ['내 확인 필요', counts.attention, 'edit', '이해 확인 · 수정 요청 · 재요청'], ['검토 진행 중', counts.ongoing, 'clock', '검토 또는 최종 승인 대기'], ['승인 완료', counts.approved, 'shield', '승인된 버전의 증명서 확인']];
-  const next = M.getWorks(state, '', 'attention')[0];
+  const next = M.getWorks(getMyState(), '', 'attention')[0];
   const strip = state.draft
     ? `<div class="attention-strip"><div class="attention-copy">${showIcon('file')}<div><b>작성 중인 작업이 있어요 ${showBadge(M.STATUS.DRAFT.label)}</b><p>${escapeHtml(state.draft.title || '제목 없는 작업')} · 임시 저장한 입력을 불러올 수 있어요.</p></div></div>${showLink('#new', '이어서 작성하기' + showIcon('arrow'), 'btn')}</div>`
     : next ? `<div class="attention-strip"><div class="attention-copy">${showIcon('clock')}<div><b>지금 확인할 작업</b><p>${escapeHtml(next.title)} · ${escapeHtml(M.getStatus(M.getLatestVersion(next)).label)} · v${M.getLatestVersion(next).n}</p></div></div>${showLink(getNextRoute(next), getNextLabel(next) + showIcon('arrow'), 'btn')}</div>` : '';
@@ -25,8 +25,8 @@ function showEffectBadge(work, v) {
 }
 
 function showWorkRows() {
-  const rows = M.getWorks(state, query, filter).sort((a, b) => sort === 'title' ? a.title.localeCompare(b.title, 'ko') : getChangedAt(b).localeCompare(getChangedAt(a)));
-  if (!rows.length) return `<div class="empty">${showIcon('search')}<h2>${state.works.length ? '조건에 맞는 작업이 없어요' : '아직 등록한 작업이 없어요'}</h2><p>${state.works.length ? '검색어나 상태 필터를 바꿔 다시 찾아보세요.' : '첫 작업을 등록하고 검토 과정을 시작해 보세요.'}</p>${state.works.length ? '<button class="btn" data-action="clear-filter">필터 초기화</button>' : showLink('#new', '작업 등록', 'btn primary')}</div>`;
+  const rows = M.getWorks(getMyState(), query, filter).sort((a, b) => sort === 'title' ? a.title.localeCompare(b.title, 'ko') : getChangedAt(b).localeCompare(getChangedAt(a)));
+  if (!rows.length) return `<div class="empty">${showIcon('search')}<h2>${getMyState().works.length ? '조건에 맞는 작업이 없어요' : '아직 등록한 작업이 없어요'}</h2><p>${getMyState().works.length ? '검색어나 상태 필터를 바꿔 다시 찾아보세요.' : '첫 작업을 등록하고 검토 과정을 시작해 보세요.'}</p>${getMyState().works.length ? '<button class="btn" data-action="clear-filter">필터 초기화</button>' : showLink('#new', '작업 등록', 'btn primary')}</div>`;
   const titleCell = w => `<div class="row"><span style="color:var(--color-muted)">${showIcon('file')}</span><div class="grow">${showLink(getWorkRoute(w), escapeHtml(w.title), 'work-title')}<div class="file-meta"><span>v${M.getLatestVersion(w).n}</span><span>PDF</span><span>${w.demo ? '시연 자료' : '내가 등록한 작업'}</span></div></div></div>`;
   return `<div class="table-container"><table style="width:100%;border-collapse:collapse"><caption class="sr-only">내 작업 ${rows.length}건</caption><thead><tr>${['작업명 / 버전', '현재 상태', '검토자', '최근 변경 시각', '상세'].map(t => `<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>${rows.map(w => { const v = M.getLatestVersion(w); return `<tr><td>${titleCell(w)}</td><td>${showStatusBadge(v)}${showEffectBadge(w, v)}</td><td>${escapeHtml(v.request?.reviewer || '—')}</td><td class="muted" style="font-size:11px">${getTimeText(getChangedAt(w))}</td><td>${showLink(getWorkRoute(w), showIcon('chevron'), 'btn text icon-only', `aria-label="${escapeHtml(w.title)} 상세 보기"`)}</td></tr>`; }).join('')}</tbody></table></div>
   <div class="work-cards">${rows.map(w => { const v = M.getLatestVersion(w); return `<article class="work-card">${titleCell(w)}<dl class="work-card-meta"><div><dt>현재 상태</dt><dd>${showStatusBadge(v)}${showEffectBadge(w, v)}</dd></div><div><dt>검토자</dt><dd>${escapeHtml(v.request?.reviewer || '—')}</dd></div><div style="grid-column:1/-1"><dt>최근 변경 시각</dt><dd>${getTimeText(getChangedAt(w))}</dd></div></dl></article>`; }).join('')}</div>
@@ -137,5 +137,5 @@ addAction(['view-file', 'download-file', 'copy-hash'], async (button, work, acti
   if (action === 'copy-hash') await copy(v.file.hash);
 });
 addHandler('click', event => !!event.target.closest('[data-filter]'), event => { const filterButton = event.target.closest('[data-filter]'); filter = filterButton.dataset.filter; render(); $(`#filter-${filter}`)?.focus(); return; });
-addHandler('input', event => { return !!(event.target.id === 'search'); }, event => { query = event.target.value; $('#work-results').innerHTML = showWorkRows(); announce(M.getWorks(state, query, filter).length + '개 작업'); return; });
+addHandler('input', event => { return !!(event.target.id === 'search'); }, event => { query = event.target.value; $('#work-results').innerHTML = showWorkRows(); announce(M.getWorks(getMyState(), query, filter).length + '개 작업'); return; });
 addHandler('change', event => { const t = event.target; return !!(t.id === 'sort'); }, async event => { const t = event.target; sort = t.value; $('#work-results').innerHTML = showWorkRows(); });

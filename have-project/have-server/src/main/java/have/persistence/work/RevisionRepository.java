@@ -29,6 +29,12 @@ public class RevisionRepository extends Repository<Revision> {
         return getById(revisionId);
     }
 
+    /** 그 버전이 받은 수정 요청 · 반려의 회차. 없으면 null (version_id는 UNIQUE) */
+    public Revision getByVersion(long versionId) {
+        List<Revision> rows = getByCondition(Map.of("version_id", versionId));
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
     /** 검토 회차(REVIEW)의 수정 요청으로 열린 회차. 없으면 null (review_id는 UNIQUE) */
     public Revision getByReview(long reviewId) {
         List<Revision> rows = getByCondition(Map.of("review_id", reviewId));

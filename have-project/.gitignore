@@ -15,6 +15,9 @@ have-server/out/
 *.key
 *.p12
 
+# Claude Code의 개인 설정(승인 기록)
+.claude/settings.local.json
+
 # IDE
 .idea/
 *.iml

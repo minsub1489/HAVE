@@ -7,6 +7,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 /** 모든 진입점(Controller)의 예외를 ApiError 응답 하나의 모양으로 바꾼다. */
@@ -30,6 +31,12 @@ public class ApiExceptionHandler {
     /** 본문 JSON을 읽을 수 없음 */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiError> handleUnreadable(HttpMessageNotReadableException e) {
+        return ResponseEntity.badRequest().body(new ApiError("VALIDATION_ERROR", "요청 형식을 확인해 주세요.", null));
+    }
+
+    /** 주소 · 쿼리의 값 형식이 틀림(예: /api/works/abc) */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiError> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
         return ResponseEntity.badRequest().body(new ApiError("VALIDATION_ERROR", "요청 형식을 확인해 주세요.", null));
     }
 
