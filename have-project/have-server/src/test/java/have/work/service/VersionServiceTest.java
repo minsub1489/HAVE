@@ -15,6 +15,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
+import have.auth.AuthAction;
+import have.auth.IAuthorization;
 import have.common.ApiException;
 import have.common.HashTool;
 import have.common.code.WorkStatus;
@@ -40,6 +42,7 @@ class VersionServiceTest {
     FileStore fileStore;
     WorkStatusSubject subject;
     RevisionService revisionService;
+    IAuthorization authorization;
     VersionService service;
     long workId;
 
@@ -49,7 +52,8 @@ class VersionServiceTest {
         fileStore = mock(FileStore.class);
         subject = mock(WorkStatusSubject.class);
         revisionService = mock(RevisionService.class);
-        service = new VersionService(works, fileStore, subject, revisionService, mock(have.auth.IAuthorization.class));
+        authorization = mock(IAuthorization.class);
+        service = new VersionService(works, fileStore, subject, revisionService, authorization);
         workId = works.save(new Work(null, 1L, "HAVE 설계 보고서", null)).getWorkId();
     }
 
@@ -115,5 +119,26 @@ class VersionServiceTest {
         verify(subject).setWorkStatus(workId, WorkStatus.CHALLENGE_PENDING);
         verify(subject).setWorkStatus(workId, WorkStatus.REVISION_REQUIRED, "출처 보완");
         assertEquals(5L, service.createRevision(21L, 31L, null, LocalDate.of(2026, 12, 2)));
+    }
+
+    @Test
+    void 구성원은_결과물_파일을_원래_이름으로_받는다() {
+        WorkVersion v1 = saveVersion(1, WorkStatus.REVIEW_PENDING);
+        when(authorization.isAuthorized(2L, workId, AuthAction.VIEW)).thenReturn(true);
+        when(fileStore.get(v1.getFileUri())).thenReturn(PDF);
+
+        VersionFile file = service.getVersionFile(2L, v1.getVersionId());
+
+        assertEquals("HAVE 설계 보고서 v1.pdf", file.getFileName());
+        assertEquals(PDF.length, file.getContent().length);
+    }
+
+    @Test
+    void 구성원이_아니면_403_파일이_없으면_404다() {
+        WorkVersion v1 = saveVersion(1, WorkStatus.REVIEW_PENDING);
+        assertEquals(403, assertThrows(ApiException.class, () -> service.getVersionFile(9L, v1.getVersionId())).getStatus().value());
+        when(authorization.isAuthorized(2L, workId, AuthAction.VIEW)).thenReturn(true);
+        assertEquals(404, assertThrows(ApiException.class, () -> service.getVersionFile(2L, v1.getVersionId())).getStatus().value());
+        assertEquals(404, assertThrows(ApiException.class, () -> service.getVersionFile(2L, 999L)).getStatus().value());
     }
 }

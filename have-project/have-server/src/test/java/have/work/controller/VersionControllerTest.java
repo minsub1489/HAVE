@@ -7,7 +7,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -20,6 +23,7 @@ import have.auth.User;
 import have.common.code.WorkStatus;
 import have.work.service.DisclosureDetail;
 import have.work.service.VersionDetail;
+import have.work.service.VersionFile;
 import have.work.service.VersionRequest;
 import have.work.service.VersionService;
 
@@ -87,5 +91,23 @@ class VersionControllerTest {
                 .thenThrow(have.common.ApiException.badRequest("검토할 PDF 파일을 선택해 주세요."));
         mvc.perform(multipart("/api/works/12/versions")).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("검토할 PDF 파일을 선택해 주세요."));
+    }
+
+    @Test
+    void 파일_내려받기는_PDF_바이트와_UTF8_파일_이름을_준다() throws Exception {
+        when(versionService.getVersionFile(1L, 21L)).thenReturn(new VersionFile("HAVE 설계 보고서.pdf", PDF));
+
+        mvc.perform(get("/api/versions/21/file"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "application/pdf"))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString(
+                        "filename*=UTF-8''HAVE%20%EC%84%A4%EA%B3%84%20%EB%B3%B4%EA%B3%A0%EC%84%9C.pdf")))
+                .andExpect(content().bytes(PDF));
+    }
+
+    @Test
+    void 구성원이_아니면_403이다() throws Exception {
+        when(versionService.getVersionFile(1L, 21L)).thenThrow(have.common.ApiException.forbidden("이 작업의 구성원만 파일을 열 수 있어요."));
+        mvc.perform(get("/api/versions/21/file")).andExpect(status().isForbidden());
     }
 }

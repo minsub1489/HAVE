@@ -139,6 +139,23 @@ public class VersionService implements IWorkVersion {
     }
 
     /**
+     * 결과물 파일 내려받기 ((추가) IWorkAPI.getVersionFile, A16). 그 작업의 구성원만(isAuthorized(…, VIEW), 아니면 403).
+     * 검토자와 최종 승인자가 결과물을 여는 데 쓴다. 저장 위치는 돌려주지 않는다.
+     */
+    @Transactional(readOnly = true)
+    public VersionFile getVersionFile(long userId, long versionId) {
+        WorkVersion version = getVersion(versionId);
+        if (!authorization.isAuthorized(userId, version.getWorkId(), AuthAction.VIEW)) {
+            throw ApiException.forbidden("이 작업의 구성원만 파일을 열 수 있어요.");
+        }
+        byte[] file = fileStore.get(version.getFileUri());
+        if (file == null) {
+            throw ApiException.notFound("결과물 파일을 찾을 수 없어요.");
+        }
+        return new VersionFile(WorkFileKey.getFileName(version.getFileUri()), file);
+    }
+
+    /**
      * 형식 · 크기 검사 (클래스 v3 VersionService.isValidFile). 확장 프로그램 model.prepareFile과 같은 순서와 문장이다.
      * PDF인지는 확장자와 앞 5바이트(%PDF-)로 본다.
      */
