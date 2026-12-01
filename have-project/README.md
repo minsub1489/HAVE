@@ -16,13 +16,15 @@ HAVE(AI 협업 결과물 인간 승인 증명 시스템)를 클라이언트–�
 | `docs/api.md` | 모든 REST 주소의 요청 · 응답 예시 JSON |
 | `docs/design-changes.md` | 설계와 달라진 점의 기록, 설계서에 답이 없던 18건과 그 결정 |
 | `docs/scenario-checklist.md` | 시나리오 S1 ~ S13을 화면에서 누르는 순서와 기대 결과 |
+| `docs/test-handoff.md` | 최종 발표 테스트 인수인계 기준(화이트박스 · 코드 검사 · 상태 · 퍼포먼스 · 스트레스) |
+| `docs/test-report.md` | **최종 발표 테스트 실행 결과 보고서** (`stub` · `jdbc` 실측, 코드 검사표, 브라우저 검증, 재현 가이드) |
 | `docs/phase2/진행기록.md` | 2단계에서 어디까지 했는지, 알려 둘 것 |
 | `docs/phase1/A.md` ~ `D.md` | 1단계 메모. 못 끝낸 항목, 공용 파일 변경 요청, 설계 변경 기록, 통합 때 알릴 점을 **자기 파일에만** 적음 |
 | `docs/reference/` | 용어 · 상태 통일표 사본 |
 | `AGENTS.md` · `CLAUDE.md` | AI 코딩 도구가 먼저 읽는 안내(1단계 규칙, 파일 소유, Spring Boot 4 주의점) |
 | `have-server/` | 서버. Java 21 + Spring Boot 4.1.3 + JDBC + PostgreSQL. 공개 검증 페이지도 여기서 내려 줌 |
 | `have-chrome-extension/` | 크롬 확장 프로그램 1.2.0(서버 연동판). 구조는 `읽어주세요.md` |
-| `tools/` | 시연 데이터(`demo-seed.mjs`), 시나리오 점검(`scenario-check.mjs`) |
+| `tools/` | 시연 데이터(`demo-seed.mjs`), 시나리오 점검(`scenario-check.mjs`), 상태·성능·스트레스·동시성 계측(`perf-stress-driver.mjs`) |
 | `run-stub.bat` · `run-jdbc.bat` | 더블클릭으로 서버 실행(DB 없이 / PostgreSQL) |
 | `팀원공유용_v3/` | 제출한 설계 산출물. **읽기만 하고 고치지 않습니다** |
 | `.env.example` | 서버가 읽는 환경 변수 목록 |
@@ -53,9 +55,9 @@ HAVE(AI 협업 결과물 인간 승인 증명 시스템)를 클라이언트–�
 | 서버 | `docs/api.md`의 모든 주소가 구현됨. `stub`(메모리) · `jdbc`(PostgreSQL) 두 프로필 |
 | 확장 프로그램 | 서버 방식. 로그인 → 작업 등록 → 이해 확인 → 검토 → 최종 승인 · 반려 → 증명서 · 공유 링크 → 재제출 · 철회 → 이력 · 알림 · 팝업까지 서버에 연결됨 |
 | 공개 검증 페이지 | 구현됨(`/verify/index.html`). 공유 링크의 토큰이나 증명서 번호로 검증 |
-| 시연 · 점검 도구 | `node tools/demo-seed.mjs`(상태별 작업 11건), `node tools/scenario-check.mjs`(S1 ~ S12를 REST로 점검) |
-| 테스트 | 서버 333개(PostgreSQL이 없으면 9개 건너뜀), 확장 프로그램 · 공개 검증 페이지 80개. `scenario-check` 144개 |
-| 남은 것 | PostgreSQL 16에서의 테스트 · 시나리오 점검, 실제 Chrome에서의 화면 확인(`docs/phase2/진행기록.md`) |
+| 시연 · 점검 도구 | `node tools/demo-seed.mjs`(상태별 작업 11건), `node tools/scenario-check.mjs`(S1 ~ S12를 REST로 점검), `node tools/perf-stress-driver.mjs`(상태·퍼포먼스·스트레스·동시성 계측) |
+| 테스트 | 서버 **333/333**(PostgreSQL 16 연동 9개 포함, 건너뜀 0), 확장 프로그램 · 공개 검증 페이지 **80/80**, `scenario-check` **`stub` 144/144 · `jdbc` 144/144**, `perf-stress-driver` 양 프로필 실측 및 공개 검증 브라우저 UI S1·S7·S13 확인 (`docs/test-report.md`) |
+| 남은 것 | 실제 Chrome 확장 프로그램(`chrome://extensions`)에서의 수동 화면 확인(팝업·배지 포함, `docs/scenario-checklist.md`) 및 12/4 최종 태그·제출 |
 
 **확인한 것 — 11/28 착수 때**(Linux, JDK 21, Gradle 8.14.3, PostgreSQL 16, Node 22)
 

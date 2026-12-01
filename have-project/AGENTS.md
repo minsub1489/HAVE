@@ -49,6 +49,7 @@ HAVE(AI 협업 결과물 인간 승인 증명 시스템)의 실제 제품입니�
 | 2 | `docs/api.md` | 모든 REST 주소의 요청 · 응답 예시 JSON, 검사 규칙, 오류 문장 |
 | 3 | `docs/design-changes.md` | 설계와 달라진 점의 기록, 설계서에 답이 없던 18건과 그 결정 |
 | 4 | `팀원공유용_v3/` | 제출한 설계 산출물. 클래스 · 오퍼레이션 · 테이블 · 상태의 **이름과 규칙의 기준** |
+| 5 | `docs/test-report.md` | 최종 발표 테스트 결과 보고서(`stub` · `jdbc` 실측, 화이트박스 · 코드 검사표, 성능 병목 분석, 재현 가이드) |
 
 문서끼리 어긋나면 `팀원공유용_v3` → 가이드라인 · `docs/api.md` → 그 밖의 순서로 따릅니다. 어긋난 곳을 찾으면 임의로 한쪽을 고르지 말고 **멈추고 사용자에게 알립니다.**
 
@@ -122,6 +123,8 @@ Spring Boot 3 기준으로 쓰면 빌드가 깨집니다. 아래는 이 프로�
 | 확인 | 브라우저에서 `http://localhost:8080/api/health` |
 | 확장 프로그램 · 공개 검증 페이지 테스트 | 이 폴더에서 `node --test have-chrome-extension/tests/*.test.js have-server/src/test/js/*.test.js` (cmd에서는 파일 이름을 하나씩 적거나 Git Bash 사용) |
 | 시연 작업 만들기(서버가 떠 있을 때) | 이 폴더에서 `node tools/demo-seed.mjs` |
+| 통합 시나리오 REST 점검 (144개) | 이 폴더에서 `node tools/scenario-check.mjs --base http://localhost:8080 --files <HAVE_FILE_DIR>` |
+| 상태·퍼포먼스·스트레스·동시성 계측 | 이 폴더에서 `node tools/perf-stress-driver.mjs --base http://localhost:8080 --profile <stub\|jdbc> --files <HAVE_FILE_DIR>` |
 
 **Windows에서 레포 경로에 한글이 있으면**(예: `바탕 화면\소프트웨어공학\팀플`) Gradle 테스트가 전부 `ClassNotFoundException`으로 실패합니다. 2단계는 레포를 한글이 없는 경로(`C:\Users\eman2\HAVE`)에 두고 진행합니다. 한글 경로에서 꼭 실행해야 하면 `subst H: "<레포 폴더>"`로 드라이브를 만들어 `H:\have-project\have-server`에서 실행합니다.
 
