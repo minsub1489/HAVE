@@ -92,6 +92,12 @@ public class RevisionService {
     /**
      * 수정 회차(REVISION, OPEN) 한 행을 만들고 번호를 돌려준다. A17, IWorkVersion.createRevision의 구현.
      * 03의 수정 요청(B13)은 reviewId를, 04의 반려(C14)는 caseId를 넘긴다. 부르는 쪽이 이어서 setWorkStatus(…, REVISION_REQUIRED, 사유)를 부른다.
+     *
+     * @param versionId 수정 대상 버전 ID
+     * @param reviewId 검토 회차 ID (반려일 때는 {@code null})
+     * @param caseId 승인 건 ID (검토 수정 요청일 때는 {@code null})
+     * @param dueDate 보완 기한 (선택)
+     * @return 생성된 수정 회차 ID
      */
     @Transactional
     public long createRevision(long versionId, Long reviewId, Long caseId, LocalDate dueDate) {
@@ -113,7 +119,12 @@ public class RevisionService {
         return saved.getRevisionId();
     }
 
-    /** 그 버전이 받은 수정 회차의 응답 모양 (docs/api.md 2.2의 revisionRound). 없으면 null. 기한이 지났는데 제출하지 않았으면 EXPIRED로 계산한다 */
+    /**
+     * 그 버전이 받은 수정 회차의 응답 모양 (docs/api.md 2.2의 revisionRound). 없으면 null. 기한이 지났는데 제출하지 않았으면 EXPIRED로 계산한다.
+     *
+     * @param versionId 결과물 버전 ID
+     * @return 수정 회차 상세, 없으면 {@code null}
+     */
     public RevisionRoundDetail getRevisionRound(long versionId) {
         Revision round = revisions.getByVersion(versionId);
         if (round == null) {
@@ -126,7 +137,12 @@ public class RevisionService {
                 round.getSubmittedVersionId());
     }
 
-    /** 재제출로 생긴 버전이면 그 직전 버전의 ID, 아니면 null (IWorkVersion.getBaseVersionId의 구현, 묶음 5) */
+    /**
+     * 재제출로 생긴 버전이면 그 직전 버전의 ID, 아니면 null (IWorkVersion.getBaseVersionId의 구현, 묶음 5).
+     *
+     * @param versionId 재제출로 생성된 버전 ID
+     * @return 직전 버전 ID, 재제출 버전이 아니면 {@code null}
+     */
     public Long getBaseVersionId(long versionId) {
         Revision round = revisions.getBySubmittedVersion(versionId);
         return round == null ? null : round.getVersionId();
@@ -137,6 +153,13 @@ public class RevisionService {
      * 한 트랜잭션으로: 파일 저장 → 새 버전 v(N+1)을 DRAFT로 → AI 신고와 근거자료를 이어받거나 새로 저장 → 보완 항목 답변 →
      * 수정 회차를 SUBMITTED로 → 근거가 그대로면 REVIEW_PENDING, 바뀌었으면 CHALLENGE_PENDING(isBasisChanged).
      * 이전 버전과 그 검토 기록은 그대로 남는다. 기여 기록은 이어받는다.
+     *
+     * @param ownerId 요청한 작성자 사용자 ID
+     * @param workId 작업 ID
+     * @param file 새로 제출하는 PDF 파일
+     * @param request 변경 요약, 피드백 답변, 선택적 근거 수정 요청 본문
+     * @param evidenceFiles 근거 수정 시 함께 올리는 추가 파일 목록
+     * @return 생성된 새 버전 상세와 근거 변경 여부
      */
     @Transactional
     public ResubmitResult resubmit(long ownerId, long workId, VersionFile file, ResubmitRequest request, List<VersionFile> evidenceFiles) {

@@ -438,6 +438,17 @@ class ApprovalFlowTest {
         assertThat(other.verify(share.getToken(), FILE_HASH).getEffect()).isEqualTo(ApprovalEffect.VALID);
     }
 
+    @Test
+    void 서비스_단독_호출에서_멱등_키가_비어_있으면_NPE_없이_400을_반환한다() {
+        long caseId = approvals.getApprovalCase(VERSION_ID).getCaseId();
+        assertStatus(HttpStatus.BAD_REQUEST, () -> approvals.approve(caseId, null, 5));
+        assertStatus(HttpStatus.BAD_REQUEST, () -> approvals.reject(caseId, " ", 5, "사유"));
+
+        ApprovalCaseResponse approved = approve();
+        long approvalId = approved.getApproval().getApprovalId();
+        assertStatus(HttpStatus.BAD_REQUEST, () -> approvals.revoke(approvalId, null, "철회 사유"));
+    }
+
     private ApprovalCaseResponse approve() {
         return approvals.approve(approvals.getApprovalCase(VERSION_ID).getCaseId(), KEY, 5);
     }

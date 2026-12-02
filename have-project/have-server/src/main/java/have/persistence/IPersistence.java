@@ -23,6 +23,11 @@ public interface IPersistence {
     /** 조건에 맞는 것을 모두 찾는다. condition은 열 이름 → 값이고 모두 같음 비교(AND)다. 빈 조건이면 전부. */
     <T> List<T> getByCondition(Class<T> type, Map<String, Object> condition);
 
+    /** 조건에 맞는 행 중 지정 열의 최댓값 1건을 돌려준다. 없으면 null. */
+    default <T> T getLatestByCondition(Class<T> type, Map<String, Object> condition, String orderColumn) {
+        throw new UnsupportedOperationException("getLatestByCondition 구현이 필요합니다.");
+    }
+
     /**
      * 조건에 맞는 행을 지우고 지운 수를 돌려준다. 빈 조건은 거절한다(전부 지우는 실수를 막기 위해).
      * 감사 이력(audit_event)에는 쓰지 않는다. 설계서에 없어 더한 연산이다(docs/design-changes.md 1.1의 19번).

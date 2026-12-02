@@ -1,6 +1,6 @@
 # HAVE 최종 발표 테스트 실행 결과 보고서
 
-기준일: 2026-12-01 · 대상 브랜치/커밋: `main` (`2152e49` — 묶음 10: 진행기록에 점검 담당 변경과 푸시 기록) · 실행 프로필: **`stub` 및 `jdbc` (PostgreSQL 16.16) 양쪽 완료** · 근거 문서: [test-handoff.md](test-handoff.md)
+기준일: 2026-12-01 (기준선 `2152e49`) · **2026-12-02 결함 수정·재검증 반영** · 실행 프로필: **`stub` 및 `jdbc` (PostgreSQL 16.16) 양쪽 완료** · 근거 문서: [test-handoff.md](test-handoff.md)
 
 ---
 
@@ -23,13 +23,13 @@
 
 | 테스트 범위 | 프로필 | 결과 | 비고 · 근거 |
 | --- | --- | --- | --- |
-| 서버 JUnit (`.\gradlew.bat test --rerun-tasks`) | `stub` + **`PostgreSQL 16`** | **333 / 333 통과** (실패 0, **건너뜀 0**) | `HAVE_D3_TEST_DB_*` 설정으로 PostgreSQL 연동 테스트 9개 포함 전수 통과 · [HTML 보고서](../have-server/build/reports/tests/test/index.html) |
-| 확장 프로그램·공개 검증 JS (`node --test`) | 단위 | **80 / 80 통과** (144.35 ms) | `have-chrome-extension/tests/*.test.js`, `have-server/src/test/js/*.test.js` |
-| REST 통합 시나리오 (`tools/scenario-check.mjs`) | `stub` | **144 / 144 통과** | S1~S12 전 항목 통과 · [stub 로그](../.have-data/test-run-20261201/scenario-check.log) |
-| REST 통합 시나리오 (`tools/scenario-check.mjs`) | **`jdbc`** | **144 / 144 통과** | S1~S12 전 항목 통과 · [jdbc 로그](../.have-data/test-jdbc-20261201/scenario-check-jdbc.log) |
-| 상태·퍼포먼스·스트레스·동시성 (`tools/perf-stress-driver.mjs`) | `stub` / **`jdbc`** | **양 프로필 전 항목 실측 완료** | [stub JSON](../.have-data/test-run-20261201/perf-stress-result.json) · [jdbc JSON](../.have-data/test-jdbc-20261201/perf-stress-jdbc.json) · [jdbc 추가 검증](../.have-data/test-jdbc-20261201/jdbc-extras.json) |
+| 서버 JUnit (`.\gradlew.bat test --rerun-tasks`) | `stub` + **`PostgreSQL 16`** | **336 / 336 통과** (12/01 기준선 333 + 12/02 보강 3, 실패 0, **건너뜀 0**) | `HAVE_D3_TEST_DB_*` 설정으로 PostgreSQL 연동 테스트 10개 포함 전수 통과 · [HTML 보고서](../have-server/build/reports/tests/test/index.html) |
+| 확장 프로그램·공개 검증 JS (`node --test`) | 단위 | **80 / 80 통과** | `have-chrome-extension/tests/*.test.js`, `have-server/src/test/js/*.test.js` |
+| REST 통합 시나리오 (`tools/scenario-check.mjs`) | `stub` | **144 / 144 통과** (12/01) | S1~S12 전 항목 통과 · [stub 로그](../.have-data/test-run-20261201/scenario-check.log) |
+| REST 통합 시나리오 (`tools/scenario-check.mjs`) | **`jdbc`** | **144 / 144 통과** (12/02 재검증) | S1~S12 전 항목 통과 |
+| 상태·퍼포먼스·스트레스·동시성 (`tools/perf-stress-driver.mjs`) | `stub` / **`jdbc`** | **양 프로필 전 항목 실측 완료** | 12/01 기준선 대비 12/02 `jdbc` 재검증에서 50~800 req/s 오류율 **0%**, `RECOVERY` p95 **`2.9541초 → 0.0042초` (`4.17ms`)** 개선, 부하 후 해시 체인 `23,612건 valid: true` (11절) |
 | S12 DB 직접 변조 해시 사슬 감지 | **`jdbc`** | **통과 (`valid: true → false`)** | `have_init`으로 `audit_event` 1행(`#18972`) 수정 시 `brokenEventId: 18972` 감지 |
-| 공개 검증 페이지 브라우저 UI 검증 | **`jdbc`** → 오프라인 | **S1 · S7 · S13 통과** | S1 파일 일치, S7 철회+후속 버전, S13 서버 종료 시 4개 판정 모두 `"확인 불가"` |
+| 공개 검증 페이지 브라우저 UI 검증 | `stub` / `jdbc` → 오프라인 | **S1 · S7 · S8(404) · S13 · 번호 조회 통과** | S1 파일 일치, S7 철회+후속 버전, S8 잘못된 토큰 404, 증명서 번호 비노출 조회(12/02), S13 서버 종료 `"확인 불가"` |
 
 ---
 
@@ -210,15 +210,15 @@
 
 ## 9. 발표에 넣을 요약 (발표 구성안)
 
-1. **핵심 분기와 화이트박스·코드 검사 (`main` `2152e49`, JUnit 333/333 · JS 80/80, 건너뜀 0)**
+1. **핵심 분기와 화이트박스·코드 검사 (`main` `2152e49` 기준선 333/333 → 12/02 수정 후 JUnit 336/336 · JS 80/80, 건너뜀 0)**
    - 재제출(`RevisionService.resubmit`), 최종 승인(`ApprovalService.approve`), 공개 검증(`VerificationService.verify`·`VerificationController`)의 모든 분기와 입력 변수 값을 화이트박스 표로 검증.
-   - 코드 검사 결과 명명·들여쓰기·`record`/Lombok 금지·`setWorkStatus` 규칙은 모두 준수하며, 일부 공개 메서드의 Javadoc(`@param`/`@return`) 누락(`DC/M`)을 개선 항목으로 도출.
-2. **Test Driver와 상태 테스트 (`stub` 144/144 + `jdbc` 144/144 + 브라우저 S1·S7·S13)**
+   - 12/01 코드 검사에서 도출한 공개 메서드 Javadoc(`@param`/`@return`) 누락(`DC/M`)과 `ApprovalService` 멱등 키 `null` 방어(`LO/M`)를 12/02 수정·검증 완료.
+2. **Test Driver와 상태 테스트 (`stub` 144/144 + `jdbc` 144/144 + 브라우저 S1·S7·S8·S13)**
    - `scenario-check.mjs` + `perf-stress-driver.mjs`로 S1 6단계와 증명서 `PENDING → READY`, S2/S3 재제출 분기, S6 파일 변조 시 `HALTED`, S10 잘못된 잠금 번호 `409` 상태 유지를 `stub`과 `jdbc` 양쪽에서 검증.
-   - S12 PostgreSQL `audit_event` 1행 직접 변조 시 해시 사슬 경고(`brokenEventId=18972`) 및 내장 브라우저에서 S1(파일 일치)·S7(철회+v2)·S13(서버 종료 시 `"확인 불가"`) 화면 검증 완료.
-3. **성능·스트레스·동시성 실측과 결론 (`jdbc` PostgreSQL 16 실측)**
-   - **퍼포먼스**: S1 전체 **`1.920초`** (`stub` `1.874초`, 대부분이 비동기 서명 대기 `1.862초`). 공개 검증 50 req/s 2회 반복에서 오류율 **`0.00%`**, p95 **`0.0050초 ~ 0.0058초`**.
-   - **스트레스 & 회복**: `jdbc` 기준 100 req/s까지 안정(p95 `0.0113초`), **200 req/s에서 최초 지연 저하(p95 `2.2233초`)**, **400 req/s에서 타임아웃 78.33%**, 600~800 req/s 포화. 대기열 해소 후 50 req/s에서 **오류율 `0.00%`로 무재기동 회복** 확인 및 `audit_event` 누적 조회 `O(N)` 개선 포인트 도출.
+   - S12 PostgreSQL `audit_event` 1행 직접 변조 시 해시 사슬 경고(`brokenEventId=18972`) 및 내장 브라우저에서 S1(파일 일치·증명서 번호 비노출 조회)·S7(철회+v2)·S8(잘못된 토큰 404)·S13(서버 종료 시 `"확인 불가"`) 화면 검증 완료.
+3. **성능·스트레스·동시성 실측과 개선 검증 (`jdbc` PostgreSQL 16 실측)**
+   - **퍼포먼스**: S1 전체 `1.920초`(12/01) / **`1.723초`**(12/02, 대부분이 비동기 서명 대기 `1.649~1.862초`). 공개 검증 50 req/s 2회 반복에서 오류율 **`0.00%`**, p95 `0.0050~0.0058초`(12/01) → **`0.0036~0.0039초`**(12/02).
+   - **스트레스 & 개선 전/후 비교**: 12/01 `jdbc` 기준선에서 `audit_event` 누적 조회 `O(N)` 병목으로 200 req/s에서 최초 지연 저하(p95 `2.2233초`), 400 req/s에서 타임아웃 `78.33%`, `RECOVERY` p95 `2.9541초`가 관찰됨 → 12/02 `getLatestByCondition`(`O(1)`) 적용 및 `VerificationService` `READ_COMMITTED` 수정 후 재측정에서 **50~800 req/s 전 구간 오류율 `0.00%`**(800 req/s 8,000/8,000 성공, p95 `0.0490초`), **`RECOVERY` p95 `2.9541초 → 0.0042초` (`4.17ms`)** 개선, 23,612건 부하 후 해시 체인 **`valid: true`** 실증.
    - **동시 승인 무결성**: PostgreSQL `SERIALIZABLE` 환경에서 동일 멱등 키 동시 10요청 **10/10 `200 OK` · 단일 승인/증명서/이력 1건** 검증 완료.
 
 ---
@@ -261,12 +261,16 @@ node tools/perf-stress-driver.mjs --base http://localhost:8080 --profile jdbc --
 
 ---
 
-## 11. 팀 전달용 결함 · 개선 권고 및 잔여 확인 목록
+## 11. 팀 전달용 결함 · 개선 권고 및 잔여 확인 목록 (12/02 수정·재검증 반영)
 
-| 구분 | 심각도 | 위치 / 대상 | 관찰 내용 | 권고 조치 |
+| 구분 | 심각도 | 위치 / 대상 | 관찰 내용 | 조치 및 재검증 결과 |
 | --- | --- | --- | --- | --- |
-| 성능 병목 (`PF`) | 중간 | `AuditLogService.record` (`have.audit`) | 직전 해시(`prevHash`) 조회 시 해당 `work_id`의 `audit_event` 전체 행을 읽어 정렬(`O(N)`). `VERIFY` 이력이 1.7만 건 이상 누적된 단일 작업에서 `jdbc` 50 req/s 회복 구간 p95가 `0.0065초 → 2.9541초`로 증가 | `work_id`별 최신 1건만 조회하는 `ORDER BY event_id DESC LIMIT 1` 쿼리(및 복합 인덱스 `(work_id, event_id DESC)`) 도입 시 `O(1)` 유지 가능 |
-| 문서·표준 (`DC/M`) | 경미 | `ApprovalService.java` (`#L66, #L84, #L199~#L234`), `VerificationService.java` (`#L41, #L48`), `RevisionService.java` (`#L92~#L140`) | `ApprovalService.approve` 등 일부 공개 메서드 Javadoc 누락 및 `@param`/`@return` 명세 생략 | 제출 전 공개 메서드 Javadoc 보강 또는 코드 검사 결과로 발표에 명시 |
-| `null` 방어 (`LO/M`) | 경미 | `ApprovalService.java#L94` | `key.equals(approvalCase.getDecisionKey())` — Controller에서 UUID를 검증하지만 서비스 단독 호출 시 `key == null`이면 NPE 가능 | `Objects.equals(key, approvalCase.getDecisionKey())`로 방어적 변경 권장 |
-| 테스트 프로필 특성 | 참고 | `StubPersistence` (`stub` 프로필) | 동시 승인 10요청 시 `jdbc`(PostgreSQL `SERIALIZABLE`)는 10/10 `200 OK`를 반환하나, `stub`은 DB 직렬화가 없어 중복 저장은 막되 9건이 `400`/`409` 응답 | 동시성·트랜잭션 격리 검증은 반드시 `jdbc` 프로필을 기준으로 수행 |
+| 성능 병목 (`PF`) | 중간 | `AuditLogService.record` (`have.audit`), `HistoryRepository.getLatestByWork` | 직전 해시(`prevHash`) 조회 시 해당 `work_id`의 `audit_event` 전체 행을 읽어 정렬(`O(N)`). `VERIFY` 이력 1.7만 건 누적 시 `jdbc` 50 req/s 회복 구간 p95가 `2.9541초`로 증가 | **12/02 수정 완료**: `IPersistence.getLatestByCondition`(`ORDER BY event_id DESC LIMIT 1`) 도입. `jdbc` 재측정 결과 50~800 req/s 전 구간 오류율 **0%**(800 req/s p95 `49.03ms`), `RECOVERY` p95 **`2.9541초 → 0.0042초`** (`4.17ms`) 개선 |
+| 동시성 무결성 (`LO/H`) | 높음 | `VerificationService.verify` · `verifyBySerial` | `@Transactional(isolation = Isolation.REPEATABLE_READ)` 스냅샷으로 인해 동시 공개 검증 시 직전 커밋된 `audit_event`가 가려져 해시 체인이 끊어질 위험 발견 | **12/02 수정 완료**: 기본 격리 수준(`READ_COMMITTED`)으로 전환. `JdbcPersistencePostgresTest` 동시성 테스트(10/10 통과) 및 23,612건 부하 직후 `GET /api/works/21/history/chain` **`valid: true`** 실증 |
+| 문서·표준 (`DC/M`) | 경미 | `ApprovalService.java`, `VerificationService.java`, `RevisionService.java`, `AuditLogService.java` | 일부 공개 메서드 Javadoc 누락 및 `@param`/`@return` 명세 생략 | **12/02 수정 완료**: 4개 서비스 공개 메서드 한글 Javadoc 및 `@param`/`@return` 보강 |
+| `null` 방어 (`LO/M`) | 경미 | `ApprovalService.java` (`approve` · `reject` · `revoke`) | 서비스 단독 호출 시 `key == null`이면 NPE 가능 | **12/02 수정 완료**: `requireKey` + `Objects.equals` 방어 추가 및 `ApprovalFlowTest` 400 반환 검증 완료 |
+| 문서·UI 자산 (`DC/L`) | 경미 | `docs/api.md` 1절 표, `have-chrome-extension/icons/icon-*.png` | 위험 분석 미완료 응답 코드 표기(409 vs 400) 불일치, 확장 아이콘 5종 하단·헤더 손상 | **12/02 수정 완료**: `docs/api.md` `400` 통일, 아이콘 5종(`16/32/48/128/192px`) 재생성 및 정상 표시 확인 |
+| 테스트 프로필 특성 | 참고 | `StubPersistence` (`stub` 프로필) | 동시 승인 10요청 시 `jdbc`(PostgreSQL `SERIALIZABLE`)는 10/10 `200 OK`를 반환하나, `stub`은 DB 직렬화가 없어 중복 저장은 막되 9건이 `400`/`409` 응답 | 동시성·트랜잭션 격리 검증은 `jdbc` 프로필을 기준으로 수행(12/02 재검증에서도 `jdbc` 10/10 `200 OK`, 단일 승인/이력 1건 유지) |
 | 수동 화면 확인 | 잔여 | `have-chrome-extension/` (`chrome://extensions`) | 공개 검증 페이지(S1·S7·S13)는 내장 브라우저로 검증 완료했으나, Chrome 확장 프로그램 자체의 사이드 패널·팝업·배지 UI는 실제 Chrome 브라우저에서만 로드 가능 | [docs/scenario-checklist.md](scenario-checklist.md)의 미체크 항목(`☐`)을 실제 Chrome에서 최종 리허설 |
+
+> **12/02 수정 후 재검증 요약**: JUnit **`336 / 336`** 통과(실패 0, 건너뜀 0, `JdbcPersistencePostgresTest` 10/10 포함) · 확장/공개 검증 JS **`80 / 80`** 통과 · `jdbc` `scenario-check.mjs` **`144 / 144`** 통과 · `jdbc` `perf-stress-driver.mjs` S1 `1.723초`, 50~800 req/s 오류율 `0.00%`, `RECOVERY` p95 `4.17ms`, 부하 후 해시 체인 `23,612건 valid: true`.

@@ -56,7 +56,7 @@ HAVE(AI 협업 결과물 인간 승인 증명 시스템)를 클라이언트–�
 | 확장 프로그램 | 서버 방식. 로그인 → 작업 등록 → 이해 확인 → 검토 → 최종 승인 · 반려 → 증명서 · 공유 링크 → 재제출 · 철회 → 이력 · 알림 · 팝업까지 서버에 연결됨 |
 | 공개 검증 페이지 | 구현됨(`/verify/index.html`). 공유 링크의 토큰이나 증명서 번호로 검증 |
 | 시연 · 점검 도구 | `node tools/demo-seed.mjs`(상태별 작업 11건), `node tools/scenario-check.mjs`(S1 ~ S12를 REST로 점검), `node tools/perf-stress-driver.mjs`(상태·퍼포먼스·스트레스·동시성 계측) |
-| 테스트 | 서버 **333/333**(PostgreSQL 16 연동 9개 포함, 건너뜀 0), 확장 프로그램 · 공개 검증 페이지 **80/80**, `scenario-check` **`stub` 144/144 · `jdbc` 144/144**, `perf-stress-driver` 양 프로필 실측 및 공개 검증 브라우저 UI S1·S7·S13 확인 (`docs/test-report.md`) |
+| 테스트 | 서버 **336/336**(PostgreSQL 16 연동 10개 포함, 건너뜀 0), 확장 프로그램 · 공개 검증 페이지 **80/80**, `scenario-check` **`stub` 144/144 · `jdbc` 144/144**, `jdbc` `perf-stress-driver` 50~800 req/s 오류율 0% · `RECOVERY` p95 `4.17ms` · 부하 후 해시 체인 `valid: true`, 공개 검증 브라우저 UI 확인 (`docs/test-report.md`) |
 | 남은 것 | 실제 Chrome 확장 프로그램(`chrome://extensions`)에서의 수동 화면 확인(팝업·배지 포함, `docs/scenario-checklist.md`) 및 12/4 최종 태그·제출 |
 
 **확인한 것 — 11/28 착수 때**(Linux, JDK 21, Gradle 8.14.3, PostgreSQL 16, Node 22)

@@ -5,6 +5,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import have.approval.ApprovalCaseResponse.ApprovalView;
 import have.approval.ApprovalCaseResponse.Condition;
@@ -62,6 +63,12 @@ public class ApprovalService implements IApprovalStatus {
         this.notifications = notifications;
     }
 
+    /**
+     * UC06 — 승인 대기 중인 버전의 승인 건을 조회하거나 없으면 생성한다.
+     *
+     * @param versionId 결과물 버전 ID
+     * @return 승인 조건과 승인 상태를 담은 승인 건 응답
+     */
     @Transactional(isolation = Isolation.SERIALIZABLE)
     public ApprovalCaseResponse getApprovalCase(long versionId) {
         User user = authorization.getCurrentUser();
@@ -80,8 +87,17 @@ public class ApprovalService implements IApprovalStatus {
         return getResponse(approvalCase, target, review, user);
     }
 
+    /**
+     * UC06 — 5대 승인 조건과 낙관적 잠금·멱등 키를 검증한 뒤 최종 승인하고 증명서 발급을 대기열에 등록한다.
+     *
+     * @param caseId 승인 건 ID
+     * @param key 멱등 요청 UUID 문자열
+     * @param expectedRevision 클라이언트가 확인한 버전 잠금 번호
+     * @return 승인 결정과 발급 대기 증명서 ID가 포함된 응답
+     */
     @Transactional(isolation = Isolation.SERIALIZABLE)
     public ApprovalCaseResponse approve(long caseId, String key, int expectedRevision) {
+        String decisionKey = requireKey(key);
         User actor = authorization.getCurrentUser();
         ApprovalCase approvalCase = requireCase(caseId);
         ReviewTarget target = work.getReviewTarget(approvalCase.getVersionId());
@@ -91,10 +107,10 @@ public class ApprovalService implements IApprovalStatus {
             throw ApiException.forbidden("지정 최종 승인자만 승인할 수 있어요. 작성자와 검토자는 승인할 수 없어요.");
         }
 
-        if (approvalCase.getState() == DecisionState.APPROVED && key.equals(approvalCase.getDecisionKey())) {
+        if (approvalCase.getState() == DecisionState.APPROVED && Objects.equals(decisionKey, approvalCase.getDecisionKey())) {
             return getResponse(approvalCase, target, review, actor);
         }
-        if (approvalCase.getState() != DecisionState.PENDING || approvals.getByDecisionKey(key) != null) {
+        if (approvalCase.getState() != DecisionState.PENDING || approvals.getByDecisionKey(decisionKey) != null) {
             throw ApiException.conflict("이미 최종 결정이 있거나 사용한 승인 요청 키예요.");
         }
         if (target.getRevision() != expectedRevision) {
@@ -115,16 +131,25 @@ public class ApprovalService implements IApprovalStatus {
         certificates.save(new Certificate(certificate.getCertificateId(), approval.getApprovalId(),
                 payload.getCanonical(), SigningState.PENDING, null, null, null));
         ApprovalCase decided = approvals.save(new ApprovalCase(caseId, approvalCase.getReviewId(),
-                approvalCase.getVersionId(), DecisionState.APPROVED, null, now, key));
+                approvalCase.getVersionId(), DecisionState.APPROVED, null, now, decisionKey));
 
         // A의 상태 변경이 같은 트랜잭션에서 D의 이력·알림 및 C의 발급 요청 옵서버를 부른다.
         work.setWorkStatus(target.getWorkId(), WorkStatus.APPROVED);
         return getResponse(decided, work.getReviewTarget(target.getVersionId()), review, actor);
     }
 
-    /** UC06 — 승인 건을 반려하고 같은 트랜잭션에서 수정 회차를 연다. */
+    /**
+     * UC06 — 승인 건을 반려하고 같은 트랜잭션에서 수정 회차를 연다.
+     *
+     * @param caseId 승인 건 ID
+     * @param key 멱등 요청 UUID 문자열
+     * @param expectedRevision 클라이언트가 확인한 버전 잠금 번호
+     * @param reason 반려 사유 (1~2,000자)
+     * @return 반려 결정이 반영된 승인 건 응답
+     */
     @Transactional(isolation = Isolation.SERIALIZABLE)
     public ApprovalCaseResponse reject(long caseId, String key, int expectedRevision, String reason) {
+        String decisionKey = requireKey(key);
         User actor = authorization.getCurrentUser();
         ApprovalCase approvalCase = requireCase(caseId);
         ReviewTarget target = work.getReviewTarget(approvalCase.getVersionId());
@@ -133,10 +158,10 @@ public class ApprovalService implements IApprovalStatus {
         if (!isDesignatedApprover(target, review, actor)) {
             throw ApiException.forbidden("지정 최종 승인자만 반려할 수 있어요. 작성자와 검토자는 반려할 수 없어요.");
         }
-        if (approvalCase.getState() == DecisionState.REJECTED && key.equals(approvalCase.getDecisionKey())) {
+        if (approvalCase.getState() == DecisionState.REJECTED && Objects.equals(decisionKey, approvalCase.getDecisionKey())) {
             return getResponse(approvalCase, target, review, actor);
         }
-        if (approvalCase.getState() != DecisionState.PENDING || approvals.getByDecisionKey(key) != null
+        if (approvalCase.getState() != DecisionState.PENDING || approvals.getByDecisionKey(decisionKey) != null
                 || target.getStatus() != WorkStatus.APPROVAL_PENDING
                 || target.getVersionNo() != target.getLatestVersionNo()) {
             throw ApiException.conflict("반려할 수 있는 상태가 아니에요.");
@@ -147,15 +172,23 @@ public class ApprovalService implements IApprovalStatus {
         String rejection = requireReason(reason, "반려");
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         ApprovalCase decided = approvals.save(new ApprovalCase(caseId, approvalCase.getReviewId(),
-                target.getVersionId(), DecisionState.REJECTED, rejection, now, key));
+                target.getVersionId(), DecisionState.REJECTED, rejection, now, decisionKey));
         work.createRevision(target.getVersionId(), null, caseId, null);
         work.setWorkStatus(target.getWorkId(), WorkStatus.REVISION_REQUIRED, rejection);
         return getResponse(decided, work.getReviewTarget(target.getVersionId()), review, actor);
     }
 
-    /** UC10 — 승인 기록은 보존하고 철회와 감사 이벤트를 추가한다. */
+    /**
+     * UC10 — 승인 기록은 보존하고 철회와 감사 이벤트를 추가한다.
+     *
+     * @param approvalId 승인 기록 ID
+     * @param key 멱등 요청 UUID 문자열
+     * @param reason 철회 사유 (1~2,000자)
+     * @return 철회 정보가 포함된 승인 상태 응답
+     */
     @Transactional(isolation = Isolation.SERIALIZABLE)
     public ApprovalView revoke(long approvalId, String key, String reason) {
+        String requestKey = requireKey(key);
         User actor = authorization.getCurrentUser();
         Approval approval = requireApproval(approvalId);
         ReviewTarget target = getApprovedTarget(approvalId);
@@ -165,18 +198,18 @@ public class ApprovalService implements IApprovalStatus {
         }
         Revocation existing = getRevocation(approvalId);
         if (existing != null) {
-            if (!key.equals(existing.getRequestKey())) {
+            if (!Objects.equals(requestKey, existing.getRequestKey())) {
                 throw ApiException.conflict("이미 철회한 승인이에요.");
             }
             return getApprovalView(approval, existing);
         }
-        if (approvals.getRevocationByKey(key) != null) {
+        if (approvals.getRevocationByKey(requestKey) != null) {
             throw ApiException.conflict("이미 사용한 철회 요청 키예요.");
         }
         String revocationReason = requireReason(reason, "철회");
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         Revocation revocation = approvals.saveRevocation(new Revocation(null, approvalId, actor.getUserId(),
-                revocationReason, now, key));
+                revocationReason, now, requestKey));
         audit.record(target.getWorkId(), actor.getUserId(), AuditAction.REVOKE,
                 AuditPayload.of(target.getVersionNo(), revocationReason));
         Certificate certificate = certificates.getByApproval(approvalId);
@@ -188,6 +221,13 @@ public class ApprovalService implements IApprovalStatus {
         return getApprovalView(approval, revocation, certificate);
     }
 
+    private static String requireKey(String key) {
+        if (key == null || key.isBlank()) {
+            throw ApiException.badRequest("Idempotency-Key 헤더에 UUID를 넣어 주세요.");
+        }
+        return key;
+    }
+
     private static String requireReason(String reason, String action) {
         if (reason == null || reason.isBlank() || reason.strip().length() > 2000) {
             throw ApiException.badRequest(action + " 사유를 2,000자 이내로 입력해 주세요.");
@@ -195,6 +235,12 @@ public class ApprovalService implements IApprovalStatus {
         return reason.strip();
     }
 
+    /**
+     * 증명서 발급에 필요한 승인 기록과 검토 다이제스트 요약을 조회한다.
+     *
+     * @param approvalId 승인 기록 ID
+     * @return 승인 요약 정보
+     */
     @Override
     public ApprovalResult getApprovalResult(long approvalId) {
         Approval approval = requireApproval(approvalId);
@@ -210,6 +256,12 @@ public class ApprovalService implements IApprovalStatus {
                 review.getReviewDigest());
     }
 
+    /**
+     * 승인 효력(유효/철회)과 작업의 최신 버전 번호를 조회한다.
+     *
+     * @param approvalId 승인 기록 ID
+     * @return 현재 승인 효력과 버전 비교 정보
+     */
     @Override
     public ApprovalValidity getCurrentValidity(long approvalId) {
         Approval approval = approvals.getApproval(approvalId);
@@ -221,15 +273,32 @@ public class ApprovalService implements IApprovalStatus {
         return new ApprovalValidity(effect, target.getVersionNo(), target.getLatestVersionNo());
     }
 
+    /**
+     * 승인 기록에 연결된 결과물 버전 대상을 조회한다.
+     *
+     * @param approvalId 승인 기록 ID
+     * @return 승인된 버전의 검토 대상 정보
+     */
     public ReviewTarget getApprovedTarget(long approvalId) {
         ApprovalCase approvalCase = requireCase(requireApproval(approvalId).getCaseId());
         return work.getReviewTarget(approvalCase.getVersionId());
     }
 
+    /**
+     * 승인의 철회 기록을 조회한다.
+     *
+     * @param approvalId 승인 기록 ID
+     * @return 철회 기록, 철회되지 않았으면 {@code null}
+     */
     public Revocation getRevocation(long approvalId) {
         return approvals.getRevocation(approvalId);
     }
 
+    /**
+     * 증명서 발급 대기 중인 승인 ID 목록을 오름차순으로 조회한다.
+     *
+     * @return 발급 대기 승인 ID 목록
+     */
     @Override
     public List<Long> getPendingIssues() {
         return approvals.getPendingIssues().stream()

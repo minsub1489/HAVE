@@ -10,6 +10,7 @@ import have.persistence.audit.HistoryRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+/** 작업별 해시 체인으로 감사 이벤트를 기록한다 (07 Audit · IAuditLog, UC09). 담당 D. */
 @Service
 public class AuditLogService implements IAuditLog {
 
@@ -27,6 +28,14 @@ public class AuditLogService implements IAuditLog {
         this.clock = clock;
     }
 
+    /**
+     * 작업 단위로 잠금을 유지하며 직전 이벤트 해시에 이어 새 감사 이벤트를 저장한다.
+     *
+     * @param workId 작업 ID
+     * @param actorId 행위자 사용자 ID (비로그인 공개 검증 등은 {@code null})
+     * @param action 감사 이벤트 유형
+     * @param payload 버전 번호와 사유를 담은 부가 정보
+     */
     @Override
     public void record(long workId, Long actorId, AuditAction action, AuditPayload payload) {
         Integer versionNo = payload.getVersionNo();

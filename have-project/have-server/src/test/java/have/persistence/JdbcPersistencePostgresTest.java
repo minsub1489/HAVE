@@ -285,6 +285,37 @@ class JdbcPersistencePostgresTest {
             assertEventHash(event);
             previous = event.getEventHash();
         }
+        assertEquals(chain.getLast().getEventId(), history.getLatestByWork(workId).getEventId());
+    }
+
+    @Test
+    void 선행_조회_뒤_동시_감사_기록이_호출되어도_해시_체인이_끊어지지_않는다() throws Exception {
+        long userId = insertTestUser("D6 선행조회");
+        long workId = insertReturning("INSERT INTO work (owner_id, title) VALUES (?, ?) RETURNING work_id", userId, "검증 동시성");
+        long versionId = insertSubmittedVersion(workId, "verify-chain.pdf");
+        TransactionTemplate tx = new TransactionTemplate(transactions);
+        tx.executeWithoutResult(status -> audit.record(workId, userId, AuditAction.UPLOAD_VERSION, AuditPayload.of(1)));
+
+        runConcurrently(16, () -> {
+            tx.executeWithoutResult(status -> {
+                persistence.getById(TypedRow.class, 1L);
+                audit.record(workId, null, AuditAction.VERIFY, AuditPayload.of(1));
+            });
+            return null;
+        });
+
+        List<AuditEvent> chain = history.getByWork(workId);
+        assertEquals(17, chain.size());
+        String previous = HashTool.ZERO_HASH;
+        for (AuditEvent event : chain) {
+            assertEquals(previous, event.getPrevHash());
+            assertEventHash(event);
+            previous = event.getEventHash();
+        }
+        assertEquals(chain.getLast().getEventId(), history.getLatestByWork(workId).getEventId());
+        assertThrows(IllegalArgumentException.class,
+                () -> persistence.getLatestByCondition(AuditEvent.class, Map.of("work_id", workId), "invalid column"));
+        assertNotNull(versionId);
     }
 
     private static <T> List<T> runConcurrently(int requestCount, Callable<T> operation) throws Exception {

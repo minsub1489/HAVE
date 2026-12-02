@@ -116,6 +116,8 @@ REST로 만들면 필요한데 v3 설계서에 없는 것입니다. 사용자 �
 | 75 | 11/30 | 공용 대역 `PlaceholderConfiguration`(20번) 삭제 (묶음 10, D17) | 모든 인터페이스의 구현이 있음 | 없음 | — |
 | 76 | 11/30 | 04 · 05 · 06의 응답 · 서명 값 13개를 Java `record`에서 getter 클래스로 바꿈(JSON 모양은 같음) (묶음 10) | 접근자 이름 규칙(`get…` · `is…`) | 없음(이름이 설계와 같아짐) | — |
 | 77 | 11/30 | 확장 프로그램의 1.1.0 로컬 규칙 · 저장소 · 시연 데이터(`storage.js` · `seed.js` · `screens/approval.js` · `certificate.js` · `history.js`, `model.js` · `review-model.js`의 상태 변경 함수) 삭제 (묶음 10) | 규칙이 모두 서버에 있음. `model.js` · `review-model.js`에는 코드 값 · 조회 · 입력 검사만 남음 | 패키지 다이어그램 레벨 3(확장 프로그램), 구조유형 3절 | 미반영 |
+| 78 | 12/02 | `IPersistence.getLatestByCondition` · `Repository.getLatestByCondition` 추가 및 `HistoryRepository.getLatestByWork`를 단건 조회(`ORDER BY event_id DESC LIMIT 1`)로 전환 | `audit_event`가 누적될수록 `AuditLogService.record`의 직전 해시 조회가 `O(N)`으로 느려지는 병목 해소 | 클래스 v3(08 Persistence · HistoryRepository), 디자인 패턴 문서 5장 | 미반영 |
+| 79 | 12/02 | `VerificationService.verify` · `verifyBySerial`의 트랜잭션 격리 수준을 `REPEATABLE_READ`에서 기본(`READ_COMMITTED`)으로 변경 | `REPEATABLE_READ` 스냅샷이 `AuditLogService.record`의 `TransactionLock` 직렬화 이후 커밋된 직전 감사 이벤트를 가려 동시 공개 검증 시 해시 체인이 끊어지는 문제 방지 | 없음(구현 격리 수준 조정) | — |
 
 ### 1.6 산출물 역반영 목록 (마감 뒤 `팀원공유용_v3`의 다음 판에)
 

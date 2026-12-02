@@ -92,6 +92,16 @@ public class JdbcPersistence implements IPersistence {
     }
 
     @Override
+    public <T> T getLatestByCondition(Class<T> type, Map<String, Object> condition, String orderColumn) {
+        TableMapping<T> mapping = getMapping(type);
+        String sql = "SELECT * FROM " + quote(mapping.getTableName()) + getWhere(mapping, condition)
+                + " ORDER BY " + quote(orderColumn) + " DESC LIMIT 1";
+        List<T> rows = jdbc.query(sql, (rs, rowNum) -> mapping.getEntity(getRow(rs, mapping.getJsonColumns())),
+                getConditionParameters(condition));
+        return rows.isEmpty() ? null : rows.getFirst();
+    }
+
+    @Override
     public <T> int delete(Class<T> type, Map<String, Object> condition) {
         if (condition == null || condition.isEmpty()) {
             throw new IllegalArgumentException("빈 조건으로는 지울 수 없습니다");

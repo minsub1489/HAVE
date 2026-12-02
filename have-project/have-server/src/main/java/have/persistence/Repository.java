@@ -32,6 +32,11 @@ public abstract class Repository<T> {
         return impl.getByCondition(type, condition);
     }
 
+    /** 같음 비교 조건에 맞는 행 중 지정 열의 최댓값 1건을 찾는다. 없으면 null. */
+    protected T getLatestByCondition(Map<String, Object> condition, String orderColumn) {
+        return impl.getLatestByCondition(type, condition, orderColumn);
+    }
+
     /** 같음 비교 조건으로 지운다. 빈 조건은 거절된다. */
     protected int delete(Map<String, Object> condition) {
         return impl.delete(type, condition);

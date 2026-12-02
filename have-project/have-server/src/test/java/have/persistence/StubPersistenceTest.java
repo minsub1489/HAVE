@@ -202,4 +202,20 @@ class StubPersistenceTest {
         SampleMember saved = store.save(new SampleMember(5, 1, "AUTHOR"));
         assertEquals(saved, store.getByCondition(SampleMember.class, Map.of("work_id", 5L)).get(0));
     }
+
+    @Test
+    void 조건별_최신_단건_조회는_정렬_열의_최댓값_1건을_돌려준다() {
+        assertNull(store.getLatestByCondition(SampleNote.class, Map.of("work_id", 12L), "note_id"));
+        Instant at = Instant.now();
+        store.save(new SampleNote(null, 12, "첫 번째", at));
+        store.save(new SampleNote(null, 13, "다른 작업", at));
+        store.save(new SampleNote(null, 12, "가장 최신", at));
+
+        SampleNote latest = store.getLatestByCondition(SampleNote.class, Map.of("work_id", 12), "note_id");
+        assertEquals(3L, latest.getNoteId());
+        assertEquals("가장 최신", latest.getText());
+        assertNull(store.getLatestByCondition(SampleNote.class, Map.of("work_id", 999L), "note_id"));
+        assertThrows(IllegalArgumentException.class,
+                () -> store.getLatestByCondition(SampleNote.class, Map.of("work_id", 12L), " "));
+    }
 }

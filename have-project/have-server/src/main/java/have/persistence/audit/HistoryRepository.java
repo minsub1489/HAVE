@@ -33,7 +33,13 @@ public class HistoryRepository extends Repository<AuditEvent> {
                 .toList();
     }
 
+    /**
+     * 작업에서 가장 최근 감사 이벤트 1건을 조회한다.
+     *
+     * @param workId 작업 ID
+     * @return 최신 감사 이벤트, 없으면 {@code null}
+     */
     public AuditEvent getLatestByWork(long workId) {
-        return getByCondition(Map.of("work_id", workId)).stream().max(EVENT_ID_ORDER).orElse(null);
+        return getLatestByCondition(Map.of("work_id", workId), "event_id");
     }
 }

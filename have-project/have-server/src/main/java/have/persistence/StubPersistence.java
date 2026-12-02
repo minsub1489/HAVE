@@ -78,6 +78,27 @@ public class StubPersistence implements IPersistence {
     }
 
     @Override
+    public synchronized <T> T getLatestByCondition(Class<T> type, Map<String, Object> condition, String orderColumn) {
+        if (orderColumn == null || orderColumn.isBlank()) {
+            throw new IllegalArgumentException("정렬 열 이름이 비었습니다.");
+        }
+        TableMapping<T> mapping = getMapping(type);
+        Map<String, Object> bestRow = null;
+        Object bestOrder = null;
+        for (Map<String, Object> row : getRows(mapping).values()) {
+            if (!isMatched(row, condition)) {
+                continue;
+            }
+            Object candidate = getNormalized(row.get(orderColumn));
+            if (bestRow == null || compareOrderValues(candidate, bestOrder) > 0) {
+                bestRow = row;
+                bestOrder = candidate;
+            }
+        }
+        return bestRow == null ? null : mapping.getEntity(new LinkedHashMap<>(bestRow));
+    }
+
+    @Override
     public synchronized <T> int delete(Class<T> type, Map<String, Object> condition) {
         if (condition == null || condition.isEmpty()) {
             throw new IllegalArgumentException("빈 조건으로는 지울 수 없습니다");
@@ -132,5 +153,22 @@ public class StubPersistence implements IPersistence {
             return code.name();
         }
         return value;
+    }
+
+    @SuppressWarnings({ "rawtypes", "unchecked" })
+    private static int compareOrderValues(Object left, Object right) {
+        if (left == null && right == null) {
+            return 0;
+        }
+        if (left == null) {
+            return -1;
+        }
+        if (right == null) {
+            return 1;
+        }
+        if (left instanceof Comparable comparable && left.getClass().isInstance(right)) {
+            return comparable.compareTo(right);
+        }
+        return left.toString().compareTo(right.toString());
     }
 }

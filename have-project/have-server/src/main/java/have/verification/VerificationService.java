@@ -18,7 +18,6 @@ import have.verification.VerificationResult.SignatureVerdict;
 import have.work.ReviewTarget;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 공개 검증 (06 Verification · IVerificationAPI, UC08). 서명 · 효력 · 파일을 따로 판정한다. 담당 C. */
@@ -38,15 +37,29 @@ public class VerificationService {
         this.audit = audit;
     }
 
-    /** UC08: 공유 토큰으로 승인 기록과 파일 검증 결과를 조회한다. */
-    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    /**
+     * UC08: 공유 토큰으로 승인 기록과 파일 검증 결과를 조회한다.
+     * AuditLogService의 해시 체인 직렬화가 READ COMMITTED를 전제로 하므로 기본 격리 수준을 사용한다.
+     *
+     * @param token 공유 토큰
+     * @param fileHash 클라이언트가 계산한 PDF SHA-256 해시 (선택)
+     * @return 서명·승인 효력·파일 해시 독립 판정 결과
+     */
+    @Transactional
     public VerificationResult verify(String token, String fileHash) {
         Instant now = Instant.now();
         return getResult(certificates.getCertificateByToken(token, now), fileHash, now, true);
     }
 
-    /** UC08: 증명서 번호로 공개 검증 판정을 조회한다. */
-    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    /**
+     * UC08: 증명서 번호로 공개 검증 판정을 조회한다.
+     * AuditLogService의 해시 체인 직렬화가 READ COMMITTED를 전제로 하므로 기본 격리 수준을 사용한다.
+     *
+     * @param serial 증명서 일련번호
+     * @param fileHash 클라이언트가 계산한 PDF SHA-256 해시 (선택)
+     * @return 서명·승인 효력·파일 해시 독립 판정 결과
+     */
+    @Transactional
     public VerificationResult verifyBySerial(String serial, String fileHash) {
         Instant now = Instant.now();
         return getResult(certificates.getCertificateBySerial(serial, now), fileHash, now, false);
